@@ -95,9 +95,34 @@ dialog#cityDialog::backdrop{background:rgba(5,12,20,.6)}
 .file{position:relative;align-self:flex-start;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .file:focus-within{outline:3px solid #5fb3ff;outline-offset:2px}
 .pick{display:flex;gap:8px;flex-wrap:wrap}
-.paste{border:2px dashed var(--line);border-radius:12px;padding:14px;font-size:14px;color:var(--muted);cursor:text;min-height:44px;max-height:120px;overflow:hidden;caret-color:transparent}
-.paste img{display:none}
-.paste:focus{outline:none;border-color:var(--accent);color:var(--ink);background:var(--bg)}
+.maincol{display:flex;flex-direction:column;gap:14px}
+.composer{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:10px 10px 8px;display:flex;flex-direction:column;gap:8px;box-shadow:0 4px 18px rgba(10,30,50,.08)}
+.composer:focus-within{border-color:#8fb3cc}
+.composer textarea{border:0;background:transparent;padding:6px 8px;resize:none;min-height:72px;max-height:300px;font-size:16px;line-height:1.5}
+.composer textarea:focus-visible{outline:none}
+.toolbar{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.spacer{flex:1}
+.tool{all:unset;box-sizing:border-box;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;cursor:pointer;color:var(--muted);position:relative}
+.tool:hover{background:var(--bg);color:var(--ink)}
+.tool:focus-visible,.send:focus-visible,.x:focus-visible{outline:3px solid #5fb3ff;outline-offset:1px}
+.tool svg,.send svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tool.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.send{all:unset;box-sizing:border-box;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--accent);color:#fff;cursor:pointer}
+.send:disabled{opacity:.5;cursor:progress}
+.check.small{font-size:13px;color:var(--muted);margin-left:6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.attach-row{display:flex;gap:8px;flex-wrap:wrap}.attach-row:empty{display:none}
+.att{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--bg)}
+.att img{width:100%;height:100%;object-fit:cover;display:block}
+.att .tag{position:absolute;left:4px;bottom:4px;font-size:11px;background:rgba(0,0,0,.6);color:#fff;border-radius:4px;padding:0 4px}
+.att .x{position:absolute;top:3px;right:3px}
+.att.busy{display:grid;place-items:center;font-size:12px;color:var(--muted);text-align:center;padding:4px}
+.x{all:unset;box-sizing:border-box;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.6);color:#fff;font-size:16px;line-height:1;cursor:pointer}
+.editing{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg);border-radius:10px;padding:6px 6px 6px 10px;font-size:14px;color:var(--muted)}
+.editing .x{background:var(--line);color:var(--ink)}
+.composer .drop{display:none;position:absolute;inset:0;border:2px dashed var(--accent);border-radius:18px;background:color-mix(in srgb,var(--panel) 88%,transparent);place-items:center;font-weight:600}
+.composer.dragging .drop{display:grid}
+.scanpanel summary{cursor:pointer;font-weight:600;min-height:32px}
 kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg)}
 .frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
 .frames:empty{display:none}
@@ -115,7 +140,7 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
 <div class="wrap">
   <header class="top">
     <a class="brand" href="#">3D Designs</a>
-    <nav><a href="#create">Create</a><a href="#video">Photo &amp; video to 3D</a><a href="#gallery">Gallery</a><a href="#how">How it's made</a><a href="https://github.com/wrong-nebula/sculta">Sculta</a></nav>
+    <nav><a href="#create">Create</a><a href="#gallery">Gallery</a><a href="#how">How it's made</a><a href="https://github.com/wrong-nebula/sculta">Sculta</a></nav>
   </header>
 
   <div class="hero">
@@ -140,26 +165,34 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
   </div>
 
   <section id="create">
-    <h2>Create with Claude</h2>
-    <p class="sec-sub">Describe an object, or ask for a map of a real place. For objects, Claude writes a Sculta script, the Sculta engine builds it right here in your browser, and the model appears in the viewer above. If the engine rejects the script, Claude gets the error and fixes it. For a city map, a world map opens: zoom in, click a spot, and the area is built in 3D from OpenStreetMap (no API key needed).</p>
+    <h2>Create</h2>
+    <p class="sec-sub">One box for everything. Describe an object, attach, paste or shoot photos or a video of one, or ask for a map of a real place. Claude writes a Sculta script that the Sculta engine builds in your browser and shows in the viewer above. A map request opens a world map instead, and the area is built from OpenStreetMap with no API key.</p>
     <div class="create">
-      <form id="genForm" class="panel">
-        <label for="prompt" class="lbl">What should it make?</label>
-        <textarea id="prompt" rows="3" placeholder="A wooden rocking chair with curved runners"></textarea>
+      <div class="maincol">
+        <form id="genForm" class="composer" aria-label="Create">
+          <div class="editing" id="editing" hidden><span>Changing <b id="editingName"></b>. Your next message edits it.</span><button class="x" id="editingClear" type="button" aria-label="Start a new model instead">×</button></div>
+          <div class="attach-row" id="attachments" aria-label="Attachments"></div>
+          <textarea id="prompt" rows="3" aria-label="What should it make?" placeholder="What should it make? Describe it, paste or attach photos or a video, or ask for a map of a place…"></textarea>
+          <div class="toolbar">
+            <label class="tool file" title="Attach photos, a video, or a .glb/.obj scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sr">Attach photos, a video, or a scan</span><input id="attachFile" type="file" multiple accept="image/*,video/*,.glb,.gltf,.obj"></label>
+            <button class="tool" id="camOpen" type="button" title="Use the camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="sr">Use the camera</span></button>
+            <button class="tool" id="mapOpen" type="button" title="Pick a place on the world map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="sr">Pick a place on the world map</span></button>
+            <button class="tool" id="pasteBtn" type="button" title="Paste a picture from the clipboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/></svg><span class="sr">Paste a picture</span></button>
+            <label class="check small"><input type="checkbox" id="livePreview" checked> Live preview</label>
+            <span class="spacer"></span>
+            <button class="send" id="generate" type="submit" title="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="sr">Send</span></button>
+          </div>
+          <div class="drop" aria-hidden="true">Drop photos, a video or a scan</div>
+        </form>
         <div class="ideas">
           <button type="button" class="chip" data-idea="A red fire hydrant">Fire hydrant</button>
           <button type="button" class="chip" data-idea="A small wooden sailboat with a white sail">Sailboat</button>
           <button type="button" class="chip" data-idea="A desk lamp with an adjustable arm and a round base">Desk lamp</button>
-          <button type="button" class="chip" data-idea="A chess rook">Chess rook</button>
           <button type="button" class="chip" data-idea="Map of the city centre of Prague">City map: Prague</button>
           <button type="button" class="chip" data-idea="3D map of Manhattan, New York">City map: Manhattan</button>
         </div>
-        <div class="pick">
-          <button class="btn primary" id="generate" type="submit">Generate model</button>
-          <label class="check"><input type="checkbox" id="livePreview" checked> Live preview while Claude writes</label>
-        </div>
-        <p class="log" id="genLog" role="status" aria-live="polite">Each generation calls Claude Opus 5.5 on your API key.</p>
-        <div id="genResult" hidden>
+        <p class="log" id="genLog" role="status" aria-live="polite">Press Enter to send, Shift+Enter for a new line. Objects and pictures go to Claude Opus 5.5 on your API key. Your files stay on your device until you send, and up to 8 pictures go with a message.</p>
+        <div id="genResult" class="panel" hidden>
           <h3 id="resTitle"></h3>
           <p class="meta" id="resMeta"></p>
           <div class="links">
@@ -168,52 +201,27 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
           </div>
           <details id="resDetails"><summary>Show script</summary><pre id="resScript"></pre></details>
         </div>
-      </form>
+        <details class="panel scanpanel" id="scanPanel">
+          <summary>Measured scan on your computer (photogrammetry)</summary>
+          <p class="fine">Claude's models from pictures are interpretations. For real measured geometry, photogrammetry (COLMAP and OpenMVS) runs on your own computer with city3d-skill. These commands fit what you last attached. Open the finished scan with the button below, or attach or paste it in the box.</p>
+          <div class="code-head"><span class="fine">Commands</span><button class="btn" id="vidCopy" type="button">Copy commands</button></div>
+          <pre id="vidCmds"></pre>
+          <label class="btn file">Open a finished scan (.glb or .obj)<input id="scanFile" type="file" accept=".glb,.gltf,.obj"></label>
+        </details>
+      </div>
       <div class="side">
-        <form id="refineForm" class="panel">
-          <label for="refineText" class="lbl">Change the current model</label>
-          <div class="row"><input id="refineText" type="text" placeholder="Make it taller and paint it blue"><button class="btn" id="refine" type="submit">Apply</button></div>
-        </form>
         <div class="panel">
           <label for="apiKey" class="lbl">Your Anthropic API key</label>
           <div class="row"><input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"><button class="btn" id="saveKey" type="button">Use key</button></div>
           <label class="check"><input type="checkbox" id="rememberKey"> Remember on this device</label>
           <p class="fine"><span id="keyState"></span> · <button class="link" id="forgetKey" type="button">Forget key</button></p>
-          <p class="fine">The key stays in your browser and is sent only to api.anthropic.com. This site has no server and never stores it.</p>
+          <p class="fine">The key stays in your browser and is sent only to api.anthropic.com. This site has no server and never stores it. Map requests don't need it.</p>
         </div>
         <div class="panel" id="savedWrap" hidden>
           <span class="lbl">Your creations</span>
           <ul class="saved" id="saved"></ul>
           <p class="fine">Saved in this browser only.</p>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="video">
-    <h2>Photos or video to 3D</h2>
-    <p class="sec-sub">Take a few photos of an object, or film a slow walk around it. There are two ways to turn it into 3D: a quick model Claude makes from your photos or the sharpest video frames, here in your browser, or a measured photogrammetry scan you run on your own computer.</p>
-    <div class="create">
-      <div class="panel">
-        <span class="lbl">Quick model with Claude</span>
-        <div class="pick">
-          <label class="btn file">Choose photos or a video<input id="vidFile" type="file" accept="image/*,video/*" multiple></label>
-          <button class="btn" id="pasteBtn" type="button">Paste</button>
-          <button class="btn" id="camOpen" type="button">Use camera</button>
-        </div>
-        <div class="paste" id="pasteZone" contenteditable="true" spellcheck="false" role="textbox" aria-label="Paste area: click here, then press Control V or Command V to paste a picture, video or scan file">Or click here and press <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>⌘</kbd>+<kbd>V</kbd> on a Mac) to paste a picture, a video, or a .glb/.obj scan. Pasting anywhere on the page works too.</div>
-        <div class="frames" id="vidFrames"></div>
-        <label for="vidNote" class="lbl">Anything Claude should know? (optional)</label>
-        <input id="vidNote" type="text" placeholder="It's my grandmother's teapot, about 20 cm tall">
-        <button class="btn primary" id="vidClaude" type="button" disabled>Model it with Claude</button>
-        <p class="log" id="vidStatus" role="status" aria-live="polite">Your files stay on your device. Only the pictures you tick are sent to Claude, on your API key. The result is Claude's interpretation, not a measured scan.</p>
-      </div>
-      <div class="panel">
-        <span class="lbl">Accurate scan on your computer</span>
-        <p class="fine">Real geometry from video needs photogrammetry (COLMAP and OpenMVS), which is too heavy for a browser. city3d-skill wraps it in a few commands. Choose, paste or shoot photos or a video on the left to get the right ones.</p>
-        <div class="code-head"><span class="fine">Commands</span><button class="btn" id="vidCopy" type="button">Copy commands</button></div>
-        <pre id="vidCmds"></pre>
-        <label class="btn file">Open a finished scan (.glb or .obj)<input id="scanFile" type="file" accept=".glb,.gltf,.obj"></label>
       </div>
     </div>
   </section>

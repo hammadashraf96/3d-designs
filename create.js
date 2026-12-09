@@ -146,7 +146,7 @@ function resetPreview() { clearTimeout(live.timer); Object.assign(live, { text: 
 async function run(userText) {
   if (!sessionKey) { setLog("Add your Anthropic API key first.", "error"); keyInput.focus(); return; }
   const client = new Anthropic({ apiKey: sessionKey, dangerouslyAllowBrowser: true });
-  goBtn.disabled = $("refine").disabled = true;
+  goBtn.disabled = true;
   try {
     setLog("Loading the Sculta engine…");
     const eng = await engine();
@@ -187,7 +187,7 @@ async function run(userText) {
     else if (err instanceof Anthropic.APIError) msg = `API error ${err.status ?? ""}: ${msg}`;
     setLog(msg, "error");
   } finally {
-    goBtn.disabled = $("refine").disabled = false;
+    goBtn.disabled = false;
   }
 }
 
@@ -199,7 +199,7 @@ function setCreateResult({ title, meta, script = "", glb = null, getGlb = null, 
   $("resMeta").textContent = meta;
   $("resScript").textContent = script;
   $("resCopy").hidden = $("resDetails").hidden = !script;
-  $("refineForm").hidden = !script;
+  setEditing(!!script);
   if (save && saved) saveCreation(title, saved);
 }
 window.setCreateResult = setCreateResult;
@@ -215,22 +215,58 @@ let lastPrompt = "";
 window.generateFromContent = (content) => { convo = []; run(content); };
 window.generateObject = () => { if (lastPrompt) { convo = []; run(`Make a 3D model of: ${lastPrompt}`); } };
 
+// ---------- The Create box ----------
+// Like a chat box: text, attached pictures and the "Changing …" tag go together.
+// Sent with pictures → Claude models them. A place → the world map. Otherwise Claude
+// makes a new model, or edits the current one while "Changing …" is shown.
+let editing = false;
+function setEditing(on) {
+  editing = on && !!currentScript;
+  $("editing").hidden = !editing;
+  $("editingName").textContent = currentTitle;
+  promptEl.placeholder = editing ? `Describe a change to “${currentTitle}”, or press × above to start something new…`
+    : "What should it make? Describe it, paste or attach photos or a video, or ask for a map of a place…";
+}
+$("editingClear").addEventListener("click", () => { setEditing(false); convo = []; promptEl.focus(); });
+function grow() { promptEl.style.height = "auto"; promptEl.style.height = Math.min(promptEl.scrollHeight, 300) + "px"; }
+promptEl.addEventListener("input", grow);
+promptEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("genForm").requestSubmit(); }
+});
+function clearBox() { promptEl.value = ""; grow(); window.attachments?.clear(); }
+
 $("genForm").addEventListener("submit", (e) => {
   e.preventDefault();
+  if (goBtn.disabled) return;
   const t = promptEl.value.trim();
-  if (!t) { promptEl.focus(); return; }
+  const pics = window.attachments?.get() || [];
+  if (window.attachments?.busy()) { setLog("Still reading your attachments. Send again in a moment."); return; }
+  if (pics.length) {
+    lastPrompt = t;
+    const content = [
+      ...pics.map((p) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: p.data } })),
+      { type: "text", text: `These ${pics.length} picture${pics.length > 1 ? "s show" : " shows"} one object (photos, or frames from a video moving around it). Work out what the main object is, and its proportions, parts and colours, from all of them together, and make a 3D model of it.${t ? `\nThe person adds: “${t}”` : ""}` },
+    ];
+    clearBox(); convo = [];
+    run(content);
+    return;
+  }
+  if (!t) { setLog("Type what to make, attach a photo or video, or pick a place on the map."); promptEl.focus(); return; }
+  if (editing) {
+    clearBox();
+    if (!convo.length) convo = [{ role: "user", content: "Here is a Sculta-Pipe script." }, { role: "assistant", content: `Title: ${currentTitle}\n\`\`\`sculta\n${currentScript}\n\`\`\`` }];
+    run(`Change the model: ${t}`);
+    return;
+  }
   lastPrompt = t;
-  if (CITY_RE.test(t) && window.openCityPicker) { setLog("Pick the area on the map."); window.openCityPicker(placeFrom(t)); return; }
-  convo = [];
+  if (CITY_RE.test(t) && window.openCityPicker) { clearBox(); setLog("Pick the area on the map."); window.openCityPicker(placeFrom(t)); return; }
+  clearBox(); convo = [];
   run(`Make a 3D model of: ${t}`);
 });
-$("refineForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const t = $("refineText").value.trim();
-  if (!t || !currentScript) return;
-  $("refineText").value = "";
-  if (!convo.length) convo = [{ role: "user", content: "Here is a Sculta-Pipe script." }, { role: "assistant", content: `Title: ${currentTitle}\n\`\`\`sculta\n${currentScript}\n\`\`\`` }];
-  run(`Change the model: ${t}`);
+$("mapOpen").addEventListener("click", () => {
+  const t = promptEl.value.trim();
+  setLog("Pick the area on the map.");
+  window.openCityPicker?.(t ? placeFrom(t) : "");
 });
 $("resDownload").addEventListener("click", async () => {
   let bytes = currentGlb;
@@ -245,7 +281,7 @@ $("resCopy").addEventListener("click", async (e) => {
   try { await navigator.clipboard.writeText(currentScript); e.target.textContent = "Copied"; } catch { e.target.textContent = "Copy failed"; }
   setTimeout(() => (e.target.textContent = "Copy script"), 1500);
 });
-for (const b of document.querySelectorAll("[data-idea]")) b.addEventListener("click", () => { promptEl.value = b.dataset.idea; promptEl.focus(); });
+for (const b of document.querySelectorAll("[data-idea]")) b.addEventListener("click", () => { setEditing(false); promptEl.value = b.dataset.idea; grow(); promptEl.focus(); });
 
 // ---------- Saved creations (this browser only) ----------
 function loadSaved() { try { return JSON.parse(store.get(SAVED_STORE) || "[]"); } catch { return []; } }

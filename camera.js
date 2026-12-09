@@ -64,7 +64,7 @@ $("camRec").addEventListener("click", () => {
     const file = new File(chunks, `camera.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime.split(";")[0] });
     stop(); dlg.close();
     window.takeMedia?.([file]);
-    document.getElementById("video").scrollIntoView({ block: "start" });
+    document.getElementById("create").scrollIntoView({ block: "start" });
   };
   rec.start(250); started = Date.now();
   $("camRec").textContent = "Stop recording"; $("camRec").setAttribute("aria-pressed", "true"); $("camShot").disabled = true;
@@ -78,7 +78,7 @@ $("camDone").addEventListener("click", () => {
   const files = shots.map((s) => s.file);
   stop(); dlg.close();
   window.takeMedia?.(files);
-  document.getElementById("video").scrollIntoView({ block: "start" });
+  document.getElementById("create").scrollIntoView({ block: "start" });
 });
 // Closing the camera cancels a recording instead of using it.
 function cancel() { if (rec) rec.onstop = null; clearInterval(timer); $("camRec").textContent = "Record video"; $("camRec").setAttribute("aria-pressed", "false"); stop(); }
