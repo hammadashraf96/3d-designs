@@ -65,7 +65,7 @@ ${guide}`;
 // ---------- Generation ----------
 const promptEl = $("prompt"), goBtn = $("generate"), log = $("genLog"), result = $("genResult");
 let convo = [];           // the conversation for the current model, so refinements continue it
-let currentScript = "", currentTitle = "", currentGlb = null;
+let currentScript = "", currentTitle = "", currentGlb = null, currentGetGlb = null;
 
 function setLog(text, kind = "") { log.textContent = text; log.dataset.kind = kind; }
 function extract(text) {
@@ -119,10 +119,8 @@ async function run(userText) {
       setLog("Building the model…");
       try {
         const out = build(eng, script);
-        currentScript = script; currentTitle = title; currentGlb = out.glb;
         await window.showModel(out.glb.slice().buffer, title);
-        showResult(title, script, out.parts);
-        saveCreation(title, script, userText);
+        setCreateResult({ title, script, glb: out.glb, meta: `${out.parts} part${out.parts > 1 ? "s" : ""} · built in your browser`, saved: { script } });
         setLog(`Done: ${out.parts} part${out.parts > 1 ? "s" : ""}, all watertight.`, "ok");
         return;
       } catch (err) {
@@ -142,17 +140,36 @@ async function run(userText) {
   }
 }
 
-function showResult(title, script, parts) {
+// Shared by Claude-made objects and city maps (city.js calls it too).
+function setCreateResult({ title, meta, script = "", glb = null, getGlb = null, saved = null, save = true }) {
+  currentTitle = title; currentScript = script; currentGlb = glb; currentGetGlb = getGlb;
   result.hidden = false;
   $("resTitle").textContent = title;
-  $("resMeta").textContent = `${parts} part${parts > 1 ? "s" : ""} · built in your browser`;
+  $("resMeta").textContent = meta;
   $("resScript").textContent = script;
+  $("resCopy").hidden = $("resDetails").hidden = !script;
+  $("refineForm").hidden = !script;
+  if (save && saved) saveCreation(title, saved);
 }
+window.setCreateResult = setCreateResult;
+window.cityProgress = (t, k) => setLog(t, k);
+
+// A request for a map of a real place opens the world map instead of asking Claude.
+const CITY_RE = /\b(map|city|town|village|neighbou?rhood|district|downtown|borough|suburb|streets?)\b/i;
+function placeFrom(t) {
+  return t.replace(/^\s*(please\s+)?(make|build|create|show|generate|give)?\s*(me\s+)?(an?|the)?\s*(3d\s+)?(city\s+)?(map|model)?\s*(of|for)?\s*/i, "")
+    .replace(/\b(in 3d|3d|city map|map|the city of|city of)\b/gi, "").replace(/\s+/g, " ").trim();
+}
+let lastPrompt = "";
+window.generateFromContent = (content) => { convo = []; run(content); };
+window.generateObject = () => { if (lastPrompt) { convo = []; run(`Make a 3D model of: ${lastPrompt}`); } };
 
 $("genForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const t = promptEl.value.trim();
   if (!t) { promptEl.focus(); return; }
+  lastPrompt = t;
+  if (CITY_RE.test(t) && window.openCityPicker) { setLog("Pick the area on the map."); window.openCityPicker(placeFrom(t)); return; }
   convo = [];
   run(`Make a 3D model of: ${t}`);
 });
@@ -164,10 +181,12 @@ $("refineForm").addEventListener("submit", (e) => {
   if (!convo.length) convo = [{ role: "user", content: "Here is a Sculta-Pipe script." }, { role: "assistant", content: `Title: ${currentTitle}\n\`\`\`sculta\n${currentScript}\n\`\`\`` }];
   run(`Change the model: ${t}`);
 });
-$("resDownload").addEventListener("click", () => {
-  if (!currentGlb) return;
+$("resDownload").addEventListener("click", async () => {
+  let bytes = currentGlb;
+  if (!bytes && currentGetGlb) { setLog("Preparing the .glb file…"); try { bytes = await currentGetGlb(); setLog("Downloaded.", "ok"); } catch (e) { setLog("Export failed: " + e.message, "error"); return; } }
+  if (!bytes) return;
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([currentGlb], { type: "model/gltf-binary" }));
+  a.href = URL.createObjectURL(new Blob([bytes], { type: "model/gltf-binary" }));
   a.download = (currentTitle || "model").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".glb";
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
@@ -179,9 +198,9 @@ for (const b of document.querySelectorAll("[data-idea]")) b.addEventListener("cl
 
 // ---------- Saved creations (this browser only) ----------
 function loadSaved() { try { return JSON.parse(store.get(SAVED_STORE) || "[]"); } catch { return []; } }
-function saveCreation(title, script, prompt) {
+function saveCreation(title, data) {
   const list = loadSaved();
-  list.unshift({ id: Date.now(), title, script, prompt, at: new Date().toLocaleString() });
+  list.unshift({ id: Date.now(), title, ...data, at: new Date().toLocaleString() });
   store.set(SAVED_STORE, JSON.stringify(list.slice(0, 24)));
   renderSaved();
 }
@@ -196,11 +215,12 @@ $("saved").addEventListener("click", async (e) => {
   if (!open) return;
   const c = loadSaved().find((x) => String(x.id) === open.dataset.open);
   if (!c) return;
+  if (c.city) { setLog(`Rebuilding “${c.title}” from OpenStreetMap…`); window.buildCity({ ...c.city, save: false }); return; }
   try {
     const out = build(await engine(), c.script);
-    currentScript = c.script; currentTitle = c.title; currentGlb = out.glb; convo = [];
+    convo = [];
     await window.showModel(out.glb.slice().buffer, c.title);
-    showResult(c.title, c.script, out.parts);
+    setCreateResult({ title: c.title, script: c.script, glb: out.glb, meta: `${out.parts} part${out.parts > 1 ? "s" : ""} · built in your browser`, save: false });
     setLog(`Reopened “${c.title}”.`, "ok");
   } catch (err) { setLog("Couldn't rebuild that design: " + err.message, "error"); }
 });

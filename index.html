@@ -77,6 +77,25 @@ textarea:focus-visible,input:focus-visible,.chip:focus-visible,.link:focus-visib
 .link{all:unset;cursor:pointer;text-decoration:underline;color:var(--ink);font-size:13px}
 .saved{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .saved li{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.saved li span{font-size:13px;color:var(--muted)}.saved li .btn{min-height:38px;font-size:14px}
+dialog#cityDialog{width:min(1100px,96vw);max-height:94vh;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:16px;display:none;flex-direction:column;gap:10px}
+dialog#cityDialog[open]{display:flex}
+dialog#cityDialog::backdrop{background:rgba(5,12,20,.6)}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.dlg-head h2{font-size:22px;margin:0}
+#cityMap{height:min(60vh,560px);min-height:280px;border-radius:12px;border:1px solid var(--line)}
+.dlg-foot{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.range{display:flex;align-items:center;gap:8px;font-size:15px}.range input{width:160px;accent-color:var(--accent)}
+.log[data-kind=error]{color:#c0392b}.log[data-kind=ok]{color:#1e8a4c}
+.stage .attrib{position:absolute;right:12px;top:12px;color:#d6e4ee;font-size:12px;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.file{position:relative;align-self:flex-start;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.file:focus-within{outline:3px solid #5fb3ff;outline-offset:2px}
+.frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.frames:empty{display:none}
+.frame{position:relative;display:block;border-radius:8px;overflow:hidden;border:1px solid var(--line);cursor:pointer}
+.frame img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover}
+.frame input{position:absolute;top:6px;left:6px;width:20px;height:20px;accent-color:var(--accent)}
+.frame:has(input:not(:checked)) img{opacity:.35}
+.code-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
 @media(max-width:820px){.create{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.card img{transition:none}}
@@ -86,7 +105,7 @@ textarea:focus-visible,input:focus-visible,.chip:focus-visible,.link:focus-visib
 <div class="wrap">
   <header class="top">
     <a class="brand" href="#">3D Designs</a>
-    <nav><a href="#create">Create</a><a href="#gallery">Gallery</a><a href="#how">How it's made</a><a href="https://github.com/wrong-nebula/sculta">Sculta</a></nav>
+    <nav><a href="#create">Create</a><a href="#video">Video to 3D</a><a href="#gallery">Gallery</a><a href="#how">How it's made</a><a href="https://github.com/wrong-nebula/sculta">Sculta</a></nav>
   </header>
 
   <div class="hero">
@@ -102,6 +121,7 @@ textarea:focus-visible,input:focus-visible,.chip:focus-visible,.link:focus-visib
       <div class="status" id="status">Loading model…</div>
       <div class="label" id="label"></div>
       <div class="hint">Drag to orbit · scroll to zoom</div>
+      <div class="attrib" id="attrib"></div>
       <div class="tools">
         <button class="btn" id="spin" aria-pressed="true">Spin</button>
         <button class="btn" id="night" aria-pressed="false">Night</button>
@@ -111,7 +131,7 @@ textarea:focus-visible,input:focus-visible,.chip:focus-visible,.link:focus-visib
 
   <section id="create">
     <h2>Create with Claude</h2>
-    <p class="sec-sub">Describe an object. Claude writes a Sculta script, the Sculta engine builds it right here in your browser, and the model appears in the viewer above. If the engine rejects the script, Claude gets the error and fixes it.</p>
+    <p class="sec-sub">Describe an object, or ask for a map of a real place. For objects, Claude writes a Sculta script, the Sculta engine builds it right here in your browser, and the model appears in the viewer above. If the engine rejects the script, Claude gets the error and fixes it. For a city map, a world map opens: zoom in, click a spot, and the area is built in 3D from OpenStreetMap (no API key needed).</p>
     <div class="create">
       <form id="genForm" class="panel">
         <label for="prompt" class="lbl">What should it make?</label>
@@ -121,6 +141,8 @@ textarea:focus-visible,input:focus-visible,.chip:focus-visible,.link:focus-visib
           <button type="button" class="chip" data-idea="A small wooden sailboat with a white sail">Sailboat</button>
           <button type="button" class="chip" data-idea="A desk lamp with an adjustable arm and a round base">Desk lamp</button>
           <button type="button" class="chip" data-idea="A chess rook">Chess rook</button>
+          <button type="button" class="chip" data-idea="Map of the city centre of Prague">City map: Prague</button>
+          <button type="button" class="chip" data-idea="3D map of Manhattan, New York">City map: Manhattan</button>
         </div>
         <button class="btn primary" id="generate" type="submit">Generate model</button>
         <p class="log" id="genLog" role="status" aria-live="polite">Each generation calls Claude Opus 5.5 on your API key.</p>
@@ -131,7 +153,7 @@ textarea:focus-visible,input:focus-visible,.chip:focus-visible,.link:focus-visib
             <button class="btn" type="button" id="resDownload">Download .glb</button>
             <button class="btn" type="button" id="resCopy">Copy script</button>
           </div>
-          <details><summary>Show script</summary><pre id="resScript"></pre></details>
+          <details id="resDetails"><summary>Show script</summary><pre id="resScript"></pre></details>
         </div>
       </form>
       <div class="side">
@@ -155,6 +177,29 @@ textarea:focus-visible,input:focus-visible,.chip:focus-visible,.link:focus-visib
     </div>
   </section>
 
+  <section id="video">
+    <h2>Video to 3D</h2>
+    <p class="sec-sub">Film a slow walk around an object or building. There are two ways to turn it into 3D: a quick model Claude makes from the sharpest frames, here in your browser, or a measured photogrammetry scan you run on your own computer.</p>
+    <div class="create">
+      <div class="panel">
+        <span class="lbl">Quick model with Claude</span>
+        <label class="btn file">Choose a video<input id="vidFile" type="file" accept="video/*"></label>
+        <div class="frames" id="vidFrames"></div>
+        <label for="vidNote" class="lbl">Anything Claude should know? (optional)</label>
+        <input id="vidNote" type="text" placeholder="It's my grandmother's teapot, about 20 cm tall">
+        <button class="btn primary" id="vidClaude" type="button" disabled>Model it with Claude</button>
+        <p class="log" id="vidStatus" role="status" aria-live="polite">The video stays on your device. Only the frames you tick are sent to Claude, on your API key. The result is Claude's interpretation, not a measured scan.</p>
+      </div>
+      <div class="panel">
+        <span class="lbl">Accurate scan on your computer</span>
+        <p class="fine">Real geometry from video needs photogrammetry (COLMAP and OpenMVS), which is too heavy for a browser. city3d-skill wraps it in three commands. Choose a video on the left to fill in its name.</p>
+        <div class="code-head"><span class="fine">Commands</span><button class="btn" id="vidCopy" type="button">Copy commands</button></div>
+        <pre id="vidCmds"></pre>
+        <label class="btn file">Open a finished scan (.glb or .obj)<input id="scanFile" type="file" accept=".glb,.gltf,.obj"></label>
+      </div>
+    </div>
+  </section>
+
   <section id="gallery">
     <h2>Gallery</h2>
     <p class="sec-sub">Click a render to load the model in the viewer above.</p>
@@ -171,8 +216,27 @@ textarea:focus-visible,input:focus-visible,.chip:focus-visible,.link:focus-visib
     </div>
   </section>
 
-  <footer>The Sculta engine in vendor/sculta is GPL-3.0 (see vendor/sculta/LICENSE.txt). Models built with <a href="https://github.com/wrong-nebula/sculta">Sculta</a> · Viewer by <a href="https://threejs.org">three.js</a></footer>
+  <footer>City maps use OpenStreetMap data, © OpenStreetMap contributors (ODbL), and code ported from <a href="https://github.com/ildargiv/city3d-skill">city3d-skill</a> (MIT, see vendor/city3d/LICENSE.txt). The Sculta engine in vendor/sculta is GPL-3.0 (see vendor/sculta/LICENSE.txt). Models built with <a href="https://github.com/wrong-nebula/sculta">Sculta</a> · Viewer by <a href="https://threejs.org">three.js</a></footer>
 </div>
+
+<dialog id="cityDialog" aria-labelledby="cityTitle">
+  <div class="dlg-head">
+    <h2 id="cityTitle">Pick an area to build in 3D</h2>
+    <button class="btn" id="cityClose" type="button">Close</button>
+  </div>
+  <form id="citySearchForm" class="row">
+    <input id="citySearch" type="text" placeholder="Search a city, street or landmark" aria-label="Search a place">
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <div id="cityMap"></div>
+  <div class="dlg-foot">
+    <label class="range">Radius <input id="cityRadius" type="range" min="100" max="500" step="50" value="250"> <output id="cityRadiusOut">250 m</output></label>
+    <button class="btn primary" id="cityBuild" type="button" disabled>Build 3D city</button>
+    <button class="link" id="cityAsObject" type="button">Make it as an object instead</button>
+  </div>
+  <p class="log" id="cityStatus" role="status" aria-live="polite"></p>
+  <p class="fine">Map and buildings © OpenStreetMap contributors (ODbL). City building ported from city3d-skill (MIT).</p>
+</dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -233,9 +297,10 @@ const ro = new ResizeObserver(resize); ro.observe(stage); resize();
 
 let current = null, emissive = [], night = false;
 const loader = new THREE.GLTFLoader();
-function display(g){
+function display(root, attribution = ""){
+    document.getElementById("attrib").textContent = attribution;
     if (current) scene.remove(current);
-    current = g.scene; emissive = [];
+    current = root; emissive = [];
     current.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.emissive && o.material.emissive.r > 0.3) emissive.push(o.material); } });
     scene.add(current);
     const bb = new THREE.Box3().setFromObject(current), c = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length() / 2;
@@ -251,11 +316,16 @@ function display(g){
 function load(id){
   const m = MODELS.find(x => x.id === id); if (!m) return;
   status.textContent = 'Loading model…'; status.hidden = false; label.textContent = m.name;
-  loader.load(`models/${id}.glb`, display, undefined, () => { status.textContent = 'Could not load the model.'; });
+  loader.load(`models/${id}.glb`, g => display(g.scene), undefined, () => { status.textContent = 'Could not load the model.'; });
 }
+window.showObject = (obj, name, attribution = '') => {
+  label.textContent = name; status.hidden = true;
+  display(obj, attribution);
+  stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'center'});
+};
 window.showModel = (buffer, name) => new Promise((resolve, reject) => {
   label.textContent = name;
-  loader.parse(buffer, '', g => { display(g); stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'center'}); resolve(); }, reject);
+  loader.parse(buffer, '', g => { display(g.scene); stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'center'}); resolve(); }, reject);
 });
 function applyNight(){
   hemi.intensity = night ? 0.16 : 0.9; sun.intensity = night ? 0.15 : 1.4; sun.color.set(night ? 0x8fa8ff : 0xfff3e0);
@@ -272,5 +342,7 @@ load('lighthouse');
 }
 </script>
 <script type="module" src="create.js"></script>
+<script type="module" src="city.js"></script>
+<script type="module" src="video.js"></script>
 </body>
 </html>
