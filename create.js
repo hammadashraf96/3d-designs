@@ -119,6 +119,7 @@ Title: <a short name for the model, 2-5 words>
 How to write the script:
 - Every visible part gets its own name (e.g. seat = ..., legs = ...) and a mat(...) with a fitting colour, so the scene exports with materials. Prefix throwaway helpers and cutters with _ so they stay out of the scene.
 - Aim for a detailed, well-proportioned model that reads clearly from every side: usually 8 to 30 named parts, with the secondary details a real one has (trims, handles, rims, panels, bolts, windows, feet). Rest the model on z = 0.
+- For a real building, bridge, vehicle or landmark, use its real dimensions and proportions (pick a unit like 1 = 10 m for big things) and model its signature features faithfully: count and spacing of repeated elements (cables, windows, columns), the true profile of curves (a suspension cable is a parabola, so build it with tube() through computed points), and its real colours.
 - Make it smooth, not blocky: give round primitives segs=48 to 64, bevel the visible edges of boxes (bevel(vertical, w, segs=3) or bevel(all, w, segs=2)), use revolve/loft/sweep/tube for curved and organic shapes, subsurf(2, crease=true) for soft forms, and end each curved part with | smooth(35).
 - Choose materials like a product render: real-world colours, metallic=0.8 to 1 with roughness 0.2 to 0.4 for metals, roughness 0.5 to 0.8 for wood, plastic and paint, glass with alpha or transmission.
 - Overlap parts joined with add() by about 0.02 instead of touching exactly; make cutters taller than what they cut.

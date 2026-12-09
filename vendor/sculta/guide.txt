@@ -4,11 +4,11 @@
 - **Parametric helpers:**
   - Persistent scalars across MCP `eval` calls (`m = 2.0`, `h = 8.0`; rolled back by `tx`).
   - Macros: `def name(p1, p2=default) = expr`
-  - List comprehensions: `[expr for i in range(n)]` (`range(stop)`, `range(start, stop)`, `range(start, stop, step)`).
+  - List comprehensions: `[expr for i in range(n)]` (one `for` per comprehension).
   - A list of meshes acts as its boolean union wherever a mesh is expected: `[cyl(0.1, 1, at=(i, 0, 0)) for i in range(5)] | flat()`, `union([a, b, c])`, `plate | cut(_holes)` with `_holes` a list of different cutters.
   - Local mesh helpers: `_tmp = ...` stays local to the script and is excluded from `scene.parts` and `scene: true` exports.
   - Delete named part: `del("name")`.
-- **Math:** `+ - * / % sqrt sin cos tan asin acos atan atan2 abs pi floor ceil round min max clamp pow rand(i, seed=0)`; `%` is floored as in Python (`-1 % 3` is `2`) and `rand` is a seeded hash in `[0, 1)` of whole numbers (loop index, literal seed), so `at=[(i % 3, floor(i / 3), 0) for i in range(12)]` is a grid and `at=[(rand(i, 1), rand(i, 2), 0) for i in range(n)]` a repeatable scatter.
+- **Math:** `+ - * / sqrt sin cos tan asin acos atan atan2 abs deg rad pi` (this build has no floor, %, min, max, rand or comparisons; see the notes at the end).
 - **Common primitive kwargs:** `at=(x,y,z)` or `at=[(x,y,z), ...]` (batch), `z0=Z`, `rot=(rx,ry,rz)`.
 
 ### Primitives
@@ -128,3 +128,6 @@ mug = _body | add(_handle)
 
 ## Notes for this engine build
 - torus(R, r, segs=) takes no rings= argument in this build.
+- This build has fewer math functions than the list above: floor, ceil, round, min, max, clamp, pow, rand and the % operator are NOT available, and there are no comparisons (<, >, ==) or if/else. Use sqrt sin cos tan asin acos atan atan2 abs deg rad and + - * / only.
+- A list comprehension takes exactly one `for i in range(...)` (no nested loops, no `for x in [list]`, no `if` filter). For copies on both sides, write a `def` with the side as a parameter and call it twice, e.g. `def leg(x, y) = ...` then `leg(-1, 1) | add(leg(1, 1))`; or pass every position in one `at=[...]` list.
+- For pseudo-random variety use sin of the index, e.g. `4 * sin(i * 7.1)`.
