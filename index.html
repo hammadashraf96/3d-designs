@@ -182,6 +182,7 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
             <button class="tool" id="mapOpen" type="button" title="Pick a place on the world map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="sr">Pick a place on the world map</span></button>
             <button class="tool" id="pasteBtn" type="button" title="Paste a picture from the clipboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/></svg><span class="sr">Paste a picture</span></button>
             <label class="check small"><input type="checkbox" id="livePreview" checked> Live preview</label>
+            <label class="check small" title="Claude plans the model, then writes each part in its own request: more detail, slower, and about one request per part"><input type="checkbox" id="detailed" checked> Part by part</label>
             <label class="engine" id="engineWrap" hidden>Model with
               <select id="picEngine">
                 <option value="claude">Claude (shapes)</option>
@@ -304,7 +305,7 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
 <script>
 {
 const MODELS = [
-  {id:'golden-gate', name:'Golden Gate Bridge', desc:'At real proportions: stepped art-deco towers, parabolic main cables, 15 m suspender spacing and a stiffening-truss deck.', parts:12, unit:'10 m'},
+  {id:'golden-gate', name:'Golden Gate Bridge', desc:'Built section by section at real proportions: ribbed art-deco towers, banded main cables, paired suspenders, a Warren-truss deck with lanes, lamps and rails, and the anchorage pylons.', parts:27, unit:'10 m'},
   {id:'lighthouse', name:'Lighthouse', desc:'A striped lighthouse on a granite islet, with a railed gallery and a glowing lantern.', parts:11, unit:'m'},
   {id:'gears', name:'Gear train', desc:'A 12-tooth steel pinion meshing with a 24-tooth brass wheel on a mounting plate.', parts:4, unit:'mm'},
   {id:'mug', name:'Coffee mug', desc:'A glazed ceramic mug filled with coffee, resting on a porcelain saucer.', parts:3, unit:'m'}
