@@ -153,7 +153,10 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
           <button type="button" class="chip" data-idea="Map of the city centre of Prague">City map: Prague</button>
           <button type="button" class="chip" data-idea="3D map of Manhattan, New York">City map: Manhattan</button>
         </div>
-        <button class="btn primary" id="generate" type="submit">Generate model</button>
+        <div class="pick">
+          <button class="btn primary" id="generate" type="submit">Generate model</button>
+          <label class="check"><input type="checkbox" id="livePreview" checked> Live preview while Claude writes</label>
+        </div>
         <p class="log" id="genLog" role="status" aria-live="polite">Each generation calls Claude Opus 5.5 on your API key.</p>
         <div id="genResult" hidden>
           <h3 id="resTitle"></h3>
@@ -328,9 +331,12 @@ const ro = new ResizeObserver(resize); ro.observe(stage); resize();
 
 let current = null, emissive = [], night = false;
 const loader = new THREE.GLTFLoader();
-function display(root, attribution = ""){
+let fitR = 0;
+function disposeTree(o){ o.traverse(m => { if (m.geometry) m.geometry.dispose(); [].concat(m.material || []).forEach(x => x.dispose()); }); }
+// keepView: live-preview updates keep the camera where the user left it, unless the model outgrew the view.
+function display(root, attribution = "", keepView = false){
     document.getElementById("attrib").textContent = attribution;
-    if (current) scene.remove(current);
+    if (current) { scene.remove(current); disposeTree(current); }
     current = root; emissive = [];
     current.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.emissive && o.material.emissive.r > 0.3) emissive.push(o.material); } });
     scene.add(current);
@@ -338,6 +344,8 @@ function display(root, attribution = ""){
     const s = sun.shadow.camera; s.left = s.bottom = -r * 1.2; s.right = s.top = r * 1.2; s.near = 0.01; s.far = r * 8; s.updateProjectionMatrix();
     sun.position.set(c.x + r * 1.5, c.y + r * 2.4, c.z + r * 1.2); sun.target.position.copy(c);
     glow.position.set(c.x, bb.max.y - r * 0.28, c.z); glow.distance = r * 4;
+    if (keepView && fitR && r <= fitR * 1.5) { applyNight(); status.hidden = true; return; }
+    fitR = r;
     controls.target.set(c.x, c.y - r * 0.05, c.z);
     camera.position.set(c.x + r * 1.9, c.y + r * 1.25, c.z + r * 1.9);
     camera.near = r / 100; camera.far = r * 50; camera.updateProjectionMatrix();
@@ -354,6 +362,16 @@ window.showObject = (obj, name, attribution = '') => {
   display(obj, attribution);
   stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'center'});
 };
+// Live preview while Claude writes: fresh = first frame of a new generation.
+let previewBusy = false;
+window.previewModel = (buffer, name, fresh) => new Promise((resolve) => {
+  label.textContent = name;
+  loader.parse(buffer, '', g => {
+    display(g.scene, '', !fresh);
+    if (fresh) stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'center'});
+    resolve();
+  }, () => resolve());
+});
 window.showModel = (buffer, name) => new Promise((resolve, reject) => {
   label.textContent = name;
   loader.parse(buffer, '', g => { display(g.scene); stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'center'}); resolve(); }, reject);
