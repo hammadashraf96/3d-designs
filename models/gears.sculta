@@ -1,0 +1,21 @@
+# Meshing spur gear pair on a base plate (mm)
+units("mm")
+m = 2.0
+z1 = 12
+z2 = 24
+h = 8.0
+cd = m * (z1 + z2) / 2
+def ring(n, r, z=0) = [(r * cos(2 * pi * i / n), r * sin(2 * pi * i / n), z) for i in range(n)]
+_hole = cyl(2.5, h + 4)
+plate = box(cd + 60, 62, 4, z0=-4) | bevel(vertical, 4, segs=3) | move(cd / 2, 0, 0)
+  | cut(cyl(3, 20, segs=32), at=[(-14, -24, 0), (-14, 24, 0), (cd + 26, -24, 0), (cd + 26, 24, 0)])
+  | mat("graphite", color=(0.20, 0.22, 0.25), metallic=0.4, roughness=0.6)
+shafts = [cyl(3, 16, segs=32, at=(0, 0, 0), z0=0), cyl(4, 16, segs=32, at=(cd, 0, 0), z0=0)]
+  | mat("chrome", color=(0.85, 0.86, 0.88), metallic=1.0, roughness=0.15)
+pinion = gear(z1, module=m, h=h, bore=3, z0=2)
+  | mat("steel", color=(0.62, 0.68, 0.76), metallic=0.9, roughness=0.25)
+wheel = gear(z2, module=m, h=h, bore=4, z0=2)
+  | cut(_hole, at=ring(6, 13, 2 + h / 2))
+  | rot(0, 0, 180 / z2)
+  | move(cd, 0, 0)
+  | mat("brass", color=(0.82, 0.66, 0.28), metallic=0.88, roughness=0.28)

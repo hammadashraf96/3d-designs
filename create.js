@@ -1,0 +1,207 @@
+// "Create with Claude": Claude writes a Sculta-Pipe script, Sculta (WASM) builds it
+// in the browser, and the viewer shows the result. The API key never leaves this
+// browser except in requests to api.anthropic.com.
+import Anthropic from "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.13.0/+esm";
+import { loadSculta } from "./vendor/sculta/edge.mjs";
+
+const MODEL = "claude-opus-5-5";
+const MAX_FIXES = 3;
+const KEY_STORE = "sculta-site.apiKey";
+const SAVED_STORE = "sculta-site.creations";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+// ---------- API key ----------
+const keyInput = $("apiKey"), remember = $("rememberKey"), keyState = $("keyState");
+let sessionKey = store.get(KEY_STORE) || "";
+if (sessionKey) { remember.checked = true; }
+function showKeyState() {
+  keyState.textContent = sessionKey ? "Key set" + (store.get(KEY_STORE) ? " · saved on this device" : " · for this visit only") : "No key yet";
+  keyInput.value = "";
+  keyInput.placeholder = sessionKey ? "•••••••• (key set — paste to replace)" : "sk-ant-…";
+}
+$("saveKey").addEventListener("click", () => {
+  const v = keyInput.value.trim();
+  if (v) sessionKey = v;
+  if (!sessionKey) return;
+  if (remember.checked) store.set(KEY_STORE, sessionKey); else store.del(KEY_STORE);
+  showKeyState();
+});
+$("forgetKey").addEventListener("click", () => { sessionKey = ""; store.del(KEY_STORE); remember.checked = false; showKeyState(); });
+showKeyState();
+
+// ---------- Sculta engine + guide ----------
+let enginePromise = null, systemPromise = null;
+const engine = () => (enginePromise ??= loadSculta(new URL("./vendor/sculta/sculta.wasm", import.meta.url).href));
+const systemPrompt = () => (systemPromise ??= (async () => {
+  const [eng, guide] = await Promise.all([engine(), fetch("vendor/sculta/guide.txt").then((r) => r.text())]);
+  return `You design 3D models with Sculta-Pipe, a declarative modeling language whose scripts are evaluated by the Sculta engine in strict mode: every named part must be a watertight manifold solid. Coordinates are Z-up and in metres unless the script sets units().
+
+Reply in exactly this shape and nothing else:
+Title: <a short name for the model, 2-5 words>
+\`\`\`sculta
+<the complete script>
+\`\`\`
+
+How to write the script:
+- Every visible part gets its own name (e.g. seat = ..., legs = ...) and a mat(...) with a fitting colour, so the scene exports with materials. Prefix throwaway helpers and cutters with _ so they stay out of the scene.
+- Aim for a recognisable, well-proportioned model with 3 to 15 named parts. Rest the model on z = 0.
+- Overlap parts joined with add() by about 0.02 instead of touching exactly; make cutters taller than what they cut.
+- Use only functions and arguments from the reference below. When I send back an engine error, reply with the whole corrected script in the same shape.
+
+Engine reference (from the engine itself):
+${eng.spec()}
+
+Usage guide:
+${guide}`;
+})());
+
+// ---------- Generation ----------
+const promptEl = $("prompt"), goBtn = $("generate"), log = $("genLog"), result = $("genResult");
+let convo = [];           // the conversation for the current model, so refinements continue it
+let currentScript = "", currentTitle = "", currentGlb = null;
+
+function setLog(text, kind = "") { log.textContent = text; log.dataset.kind = kind; }
+function extract(text) {
+  const m = text.match(/```(?:sculta)?\s*\n([\s\S]*?)```/);
+  const t = text.match(/^\s*Title:\s*(.+)$/m);
+  return { script: m ? m[1].trim() : "", title: t ? t[1].trim().slice(0, 60) : "Untitled design" };
+}
+function build(eng, script) {
+  const s = eng.createSession();
+  try {
+    const obs = s.eval(script, { strict: true });
+    if (!obs.ok) throw new Error(obs.text);
+    const names = Object.keys(obs.parts);
+    if (!names.length) throw new Error("The script made no named parts.");
+    return { glb: s.exportSceneBytes("glb"), parts: names.length, text: obs.text };
+  } finally { s.free(); }
+}
+
+async function ask(client, onText) {
+  const stream = client.beta.messages.stream({
+    model: MODEL,
+    max_tokens: 64000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    thinking: { type: "adaptive" },
+    output_config: { effort: "medium" },
+    system: [{ type: "text", text: await systemPrompt(), cache_control: { type: "ephemeral" } }],
+    messages: convo,
+  });
+  stream.on("text", onText);
+  return stream.finalMessage();
+}
+
+async function run(userText) {
+  if (!sessionKey) { setLog("Add your Anthropic API key first.", "error"); keyInput.focus(); return; }
+  const client = new Anthropic({ apiKey: sessionKey, dangerouslyAllowBrowser: true });
+  goBtn.disabled = $("refine").disabled = true;
+  try {
+    setLog("Loading the Sculta engine…");
+    const eng = await engine();
+    convo.push({ role: "user", content: userText });
+    for (let attempt = 0; attempt <= MAX_FIXES; attempt++) {
+      let chars = 0;
+      setLog(attempt ? `Claude is fixing the script (try ${attempt + 1})…` : "Claude is designing your model…");
+      const msg = await ask(client, (d) => { chars += d.length; setLog(`${attempt ? "Fixing" : "Writing"} the script… ${chars} characters`); });
+      if (msg.stop_reason === "refusal") { convo.pop(); throw new Error("Claude declined this request. Try describing a different object."); }
+      convo.push({ role: "assistant", content: msg.content });   // passed back unchanged
+      const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+      const { script, title } = extract(text);
+      if (!script) { convo.push({ role: "user", content: "I couldn't find a ```sculta code block. Reply in the required shape." }); continue; }
+      setLog("Building the model…");
+      try {
+        const out = build(eng, script);
+        currentScript = script; currentTitle = title; currentGlb = out.glb;
+        await window.showModel(out.glb.slice().buffer, title);
+        showResult(title, script, out.parts);
+        saveCreation(title, script, userText);
+        setLog(`Done: ${out.parts} part${out.parts > 1 ? "s" : ""}, all watertight.`, "ok");
+        return;
+      } catch (err) {
+        if (attempt === MAX_FIXES) throw new Error("The script still didn't build after several fixes:\n" + err.message);
+        convo.push({ role: "user", content: "The engine rejected the script:\n" + String(err.message).slice(0, 2000) + "\nFix it and send the whole script again." });
+      }
+    }
+  } catch (err) {
+    let msg = err?.message || String(err);
+    if (err instanceof Anthropic.AuthenticationError) msg = "That API key was rejected. Check it and try again.";
+    else if (err instanceof Anthropic.RateLimitError) msg = "Rate limited by the API. Wait a moment and try again.";
+    else if (err instanceof Anthropic.APIConnectionError) msg = "Couldn't reach the Anthropic API. Check your connection.";
+    else if (err instanceof Anthropic.APIError) msg = `API error ${err.status ?? ""}: ${msg}`;
+    setLog(msg, "error");
+  } finally {
+    goBtn.disabled = $("refine").disabled = false;
+  }
+}
+
+function showResult(title, script, parts) {
+  result.hidden = false;
+  $("resTitle").textContent = title;
+  $("resMeta").textContent = `${parts} part${parts > 1 ? "s" : ""} · built in your browser`;
+  $("resScript").textContent = script;
+}
+
+$("genForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = promptEl.value.trim();
+  if (!t) { promptEl.focus(); return; }
+  convo = [];
+  run(`Make a 3D model of: ${t}`);
+});
+$("refineForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = $("refineText").value.trim();
+  if (!t || !currentScript) return;
+  $("refineText").value = "";
+  if (!convo.length) convo = [{ role: "user", content: "Here is a Sculta-Pipe script." }, { role: "assistant", content: `Title: ${currentTitle}\n\`\`\`sculta\n${currentScript}\n\`\`\`` }];
+  run(`Change the model: ${t}`);
+});
+$("resDownload").addEventListener("click", () => {
+  if (!currentGlb) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([currentGlb], { type: "model/gltf-binary" }));
+  a.download = (currentTitle || "model").toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".glb";
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+$("resCopy").addEventListener("click", async (e) => {
+  try { await navigator.clipboard.writeText(currentScript); e.target.textContent = "Copied"; } catch { e.target.textContent = "Copy failed"; }
+  setTimeout(() => (e.target.textContent = "Copy script"), 1500);
+});
+for (const b of document.querySelectorAll("[data-idea]")) b.addEventListener("click", () => { promptEl.value = b.dataset.idea; promptEl.focus(); });
+
+// ---------- Saved creations (this browser only) ----------
+function loadSaved() { try { return JSON.parse(store.get(SAVED_STORE) || "[]"); } catch { return []; } }
+function saveCreation(title, script, prompt) {
+  const list = loadSaved();
+  list.unshift({ id: Date.now(), title, script, prompt, at: new Date().toLocaleString() });
+  store.set(SAVED_STORE, JSON.stringify(list.slice(0, 24)));
+  renderSaved();
+}
+function renderSaved() {
+  const list = loadSaved(), box = $("saved");
+  $("savedWrap").hidden = !list.length;
+  box.innerHTML = list.map((c) => `<li><button class="btn" data-open="${c.id}">${esc(c.title)}</button><span>${esc(c.at)}</span><button class="link" data-del="${c.id}" aria-label="Delete ${esc(c.title)}">Delete</button></li>`).join("");
+}
+$("saved").addEventListener("click", async (e) => {
+  const open = e.target.closest("[data-open]"), del = e.target.closest("[data-del]");
+  if (del) { store.set(SAVED_STORE, JSON.stringify(loadSaved().filter((c) => String(c.id) !== del.dataset.del))); renderSaved(); return; }
+  if (!open) return;
+  const c = loadSaved().find((x) => String(x.id) === open.dataset.open);
+  if (!c) return;
+  try {
+    const out = build(await engine(), c.script);
+    currentScript = c.script; currentTitle = c.title; currentGlb = out.glb; convo = [];
+    await window.showModel(out.glb.slice().buffer, c.title);
+    showResult(c.title, c.script, out.parts);
+    setLog(`Reopened “${c.title}”.`, "ok");
+  } catch (err) { setLog("Couldn't rebuild that design: " + err.message, "error"); }
+});
+renderSaved();
