@@ -8,7 +8,7 @@
 const $ = (id) => document.getElementById(id);
 const FRAMES = 8, MAX_SIDE = 1024;
 let frames = [];          // [{ data: base64 jpeg, url }]
-let videoName = "clip.mp4";
+let videoName = "clip.mp4", photoMode = false;
 
 const status = (t, k = "") => { $("vidStatus").textContent = t; $("vidStatus").dataset.kind = k; };
 const seek = (v, t) => new Promise((res, rej) => {
@@ -67,8 +67,51 @@ async function extract(file) {
 function renderFrames() {
   $("vidFrames").innerHTML = frames.map((f, i) => `<label class="frame"><img src="${f.url}" alt="Frame ${i + 1}"><input type="checkbox" checked data-i="${i}" aria-label="Use frame ${i + 1}"></label>`).join("");
 }
+// Photos: each picked image (up to 8) is scaled down and used as a frame.
+async function loadPhotos(files) {
+  photoMode = true; frames = []; renderFrames(); $("vidClaude").disabled = true; renderCommands();
+  const list = [...files].filter((f) => f.type.startsWith("image/")).slice(0, FRAMES);
+  for (const [i, f] of list.entries()) {
+    status(`Reading photo ${i + 1} of ${list.length}…`);
+    try {
+      const bmp = await createImageBitmap(f);
+      const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      const url = c.toDataURL("image/jpeg", 0.85);
+      frames.push({ url, data: url.slice(url.indexOf(",") + 1) });
+      renderFrames();
+    } catch { status(`Couldn't read ${f.name}; skipped it.`, "error"); }
+  }
+  if (!frames.length) { status("None of those files could be read as a photo (JPEG, PNG or WebP work).", "error"); return; }
+  const extra = files.length > FRAMES ? ` (the first ${FRAMES} of ${files.length})` : "";
+  status(`${frames.length} photo${frames.length > 1 ? "s" : ""}${extra}. Press “Model it with Claude”. Several angles of the same object give a better model.`, "ok");
+  $("vidClaude").disabled = false;
+}
 function renderCommands() {
   const stem = videoName.replace(/\.[^.]+$/, "");
+  if (photoMode) {
+    $("vidCmds").textContent =
+`# On your computer, with city3d-skill (github.com/ildargiv/city3d-skill),
+# COLMAP and OpenMVS installed. Check what's missing first:
+python3 skills/city-3d/scripts/doctor.py
+
+# 1. Put your photos (30+ overlapping shots, walking around the object)
+#    in one folder, e.g. photos/my-object/
+
+# 2. Camera poses: check how many photos registered
+python3 skills/city-3d/scripts/photogrammetry.py photos/my-object --work work/my-object --stage sparse
+
+# 3. Dense mesh with texture (slow on CPU)
+python3 skills/city-3d/scripts/photogrammetry.py photos/my-object --work work/my-object --stage mesh
+# Result: work/my-object/mvs/scene_textured.obj  (open it with the button below)
+
+# Only one photo? A rough relief from a depth network (a guess, not a measurement):
+python3 skills/city-3d/scripts/depth_relief.py photo.jpg --out depth/
+# Result: depth/photo_relief.obj`;
+    return;
+  }
   $("vidCmds").textContent =
 `# On your computer, with city3d-skill (github.com/ildargiv/city3d-skill),
 # ffmpeg, COLMAP and OpenMVS installed. Check what's missing first:
@@ -86,14 +129,20 @@ python3 skills/city-3d/scripts/photogrammetry.py frames/${stem} --work work/${st
 # for colours, convert it to .glb in Blender first)`;
 }
 
-$("vidFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) extract(f); });
+$("vidFile").addEventListener("change", (e) => {
+  const files = [...e.target.files];
+  if (!files.length) return;
+  if (files[0].type.startsWith("video/")) { photoMode = false; extract(files[0]); }
+  else loadPhotos(files);
+  e.target.value = "";
+});
 $("vidClaude").addEventListener("click", () => {
   const use = [...document.querySelectorAll("#vidFrames input:checked")].map((c) => frames[+c.dataset.i]).filter(Boolean);
   if (!use.length) { status("Tick at least one frame.", "error"); return; }
   const note = $("vidNote").value.trim();
   const content = [
     ...use.map((f) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: f.data } })),
-    { type: "text", text: `These are ${use.length} frames from a video that moves around one object${note ? ` (the person says: “${note}”)` : ""}. Work out what the main object is, its proportions, parts and colours from all the frames together, and make a 3D model of it.` },
+    { type: "text", text: `These are ${use.length} ${photoMode ? (use.length > 1 ? "photos of one object" : "photo of an object") : "frames from a video that moves around one object"}${note ? ` (the person says: “${note}”)` : ""}. Work out what the main object is, its proportions, parts and colours from all the frames together, and make a 3D model of it.` },
   ];
   window.generateFromContent?.(content);
 });

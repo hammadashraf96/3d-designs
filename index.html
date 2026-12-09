@@ -105,7 +105,7 @@ dialog#cityDialog::backdrop{background:rgba(5,12,20,.6)}
 <div class="wrap">
   <header class="top">
     <a class="brand" href="#">3D Designs</a>
-    <nav><a href="#create">Create</a><a href="#video">Video to 3D</a><a href="#gallery">Gallery</a><a href="#how">How it's made</a><a href="https://github.com/wrong-nebula/sculta">Sculta</a></nav>
+    <nav><a href="#create">Create</a><a href="#video">Photo &amp; video to 3D</a><a href="#gallery">Gallery</a><a href="#how">How it's made</a><a href="https://github.com/wrong-nebula/sculta">Sculta</a></nav>
   </header>
 
   <div class="hero">
@@ -178,21 +178,21 @@ dialog#cityDialog::backdrop{background:rgba(5,12,20,.6)}
   </section>
 
   <section id="video">
-    <h2>Video to 3D</h2>
-    <p class="sec-sub">Film a slow walk around an object or building. There are two ways to turn it into 3D: a quick model Claude makes from the sharpest frames, here in your browser, or a measured photogrammetry scan you run on your own computer.</p>
+    <h2>Photos or video to 3D</h2>
+    <p class="sec-sub">Take a few photos of an object, or film a slow walk around it. There are two ways to turn it into 3D: a quick model Claude makes from your photos or the sharpest video frames, here in your browser, or a measured photogrammetry scan you run on your own computer.</p>
     <div class="create">
       <div class="panel">
         <span class="lbl">Quick model with Claude</span>
-        <label class="btn file">Choose a video<input id="vidFile" type="file" accept="video/*"></label>
+        <label class="btn file">Choose photos or a video<input id="vidFile" type="file" accept="image/*,video/*" multiple></label>
         <div class="frames" id="vidFrames"></div>
         <label for="vidNote" class="lbl">Anything Claude should know? (optional)</label>
         <input id="vidNote" type="text" placeholder="It's my grandmother's teapot, about 20 cm tall">
         <button class="btn primary" id="vidClaude" type="button" disabled>Model it with Claude</button>
-        <p class="log" id="vidStatus" role="status" aria-live="polite">The video stays on your device. Only the frames you tick are sent to Claude, on your API key. The result is Claude's interpretation, not a measured scan.</p>
+        <p class="log" id="vidStatus" role="status" aria-live="polite">Your files stay on your device. Only the pictures you tick are sent to Claude, on your API key. The result is Claude's interpretation, not a measured scan.</p>
       </div>
       <div class="panel">
         <span class="lbl">Accurate scan on your computer</span>
-        <p class="fine">Real geometry from video needs photogrammetry (COLMAP and OpenMVS), which is too heavy for a browser. city3d-skill wraps it in three commands. Choose a video on the left to fill in its name.</p>
+        <p class="fine">Real geometry from video needs photogrammetry (COLMAP and OpenMVS), which is too heavy for a browser. city3d-skill wraps it in a few commands. Choose photos or a video on the left to get the right ones.</p>
         <div class="code-head"><span class="fine">Commands</span><button class="btn" id="vidCopy" type="button">Copy commands</button></div>
         <pre id="vidCmds"></pre>
         <label class="btn file">Open a finished scan (.glb or .obj)<input id="scanFile" type="file" accept=".glb,.gltf,.obj"></label>
