@@ -1,58 +1,119 @@
-# Golden Gate Bridge at real proportions (Z-up, 1 unit = 10 m)
-# Main span 1280 m, side spans 343 m, towers 227 m above water, deck 67 m up and 27 m wide.
+# Golden Gate Bridge, detailed (Z-up, 1 unit = 10 m), built section by section.
+# Real figures: main span 1280 m, side spans 343 m, towers 227 m above water,
+# deck 67 m up, 27 m wide, 7.6 m deep truss, suspenders every 15.2 m.
+
+# ---- shared dimensions and helpers
 def main_z(x) = 7.4 + 15.3 * (x / 64) * (x / 64)
 def side_z(t) = 22.7 + (6.5 - 22.7) * t - 8.8 * t * (1 - t)
-def leg(w, d, h, z, x, y) = box(w, d, h, z0=z, at=(x, y, 0)) | bevel(vertical, 0.08, segs=2)
-def tower_legs(x, y) = leg(1.1, 1.7, 8.0, 1.2, x, y) | add(leg(1.0, 1.5, 6.0, 9.2, x, y)) | add(leg(0.9, 1.3, 5.0, 15.2, x, y)) | add(leg(0.8, 1.1, 3.7, 20.2, x, y)) | add(box(0.9, 1.0, 0.5, z0=23.9, at=(x, y, 0)) | bevel(all, 0.08, segs=2))
-def strut(h, z, x) = box(0.75, 3.1, h, z0=z, at=(x, 0, 0)) | bevel(all, 0.05, segs=2)
-def tower_frame(x) = strut(1.4, 9.6, x) | add(strut(1.1, 13.6, x)) | add(strut(1.0, 17.3, x)) | add(strut(1.5, 21.2, x)) | add(tube([(x, -1.5, 1.6), (x, 1.5, 6.0)], r=0.18)) | add(tube([(x, 1.5, 1.6), (x, -1.5, 6.0)], r=0.18))
-def main_cable(y) = tube([(-64 + 2 * i, y, main_z(-64 + 2 * i)) for i in range(65)], r=0.09)
-def side_cable(s, y) = tube([(s * (64 + 34 * i / 16), y, side_z(i / 16)) for i in range(17)], r=0.09)
-def main_hangers(y) = [cyl(0.018, main_z(-63 + 1.5 * i) - 6.8, segs=6, z0=6.8, at=(-63 + 1.5 * i, y, 0)) for i in range(85)]
-def side_hangers(s, y) = [cyl(0.018, side_z(0.05 + 0.045 * i) - 6.8, segs=6, z0=6.8, at=(s * (64 + 34 * (0.05 + 0.045 * i)), y, 0)) for i in range(17)]
-def truss_side(y) = box(206, 0.12, 0.12, z0=5.85, at=(0, y, 0)) | add(box(206, 0.12, 0.12, z0=6.5, at=(0, y, 0))) | add(box(0.08, 0.08, 0.7, z0=5.85, at=[(-103 + 1.5 * i, y, 0) for i in range(138)])) | add(box(206, 0.05, 0.35, z0=6.76, at=(0, y * 1.02, 0)))
+def side_xt(t, s) = s * (64 + 34 * t)
 
+# ---- section 1: water and shores
 water = box(250, 44, 0.2, z0=-0.2)
-  | mat("bay", color=(0.13, 0.33, 0.45), metallic=0.1, roughness=0.18)
-
-land = extrude2d([(104, -22), (125, -22), (125, 22), (104, 22), (97, 10), (96, -9)], -0.2, 3.2)
+  | mat("bay", color=(0.12, 0.31, 0.43), metallic=0.1, roughness=0.15)
+shores = extrude2d([(104, -22), (125, -22), (125, 22), (104, 22), (97, 10), (96, -9)], -0.2, 3.2)
   | add(extrude2d([(-104, -22), (-125, -22), (-125, 22), (-104, 22), (-97, 10), (-96, -9)], -0.2, 2.6))
-  | add(extrude2d([(110, -20), (125, -21), (125, 21), (112, 17)], 3.1, 7.5) | bevel(all, 1.2, segs=3))
-  | mat("headlands", color=(0.40, 0.47, 0.30), roughness=0.95)
+  | mat("shore_rock", color=(0.48, 0.44, 0.38), roughness=0.95)
+hills = sphere(16, segs=48, at=(122, 2, -9)) | scale(1, 1.3, 0.75) | intersect(box(26, 44, 20, z0=3.0, at=(114, 0, 0)))
+  | add(sphere(12, segs=48, at=(-120, -4, -8)) | scale(1, 1.4, 0.6) | intersect(box(22, 44, 20, z0=2.5, at=(-115, 0, 0))))
+  | smooth(35)
+  | mat("headland_grass", color=(0.40, 0.47, 0.28), roughness=0.95)
 
-piers = box(4.0, 6.5, 2.2, z0=-1.0, at=[(-64, 0, 0), (64, 0, 0)]) | bevel(vertical, 0.3, segs=3)
-  | add(box(6, 7, 5.6, z0=0.9, at=[(-99, 0, 0), (99, 0, 0)]) | bevel(vertical, 0.3, segs=2))
-  | mat("concrete", color=(0.72, 0.70, 0.66), roughness=0.85)
+# ---- section 2: tower piers and fenders
+def pier(x) = box(4.4, 7.0, 2.4, z0=-1.0, at=(x, 0, 0)) | bevel(vertical, 0.8, segs=4) | add(box(3.6, 6.2, 0.6, z0=1.4, at=(x, 0, 0)) | bevel(vertical, 0.6, segs=4))
+piers = pier(-64) | add(pier(64))
+  | mat("pier_concrete", color=(0.74, 0.72, 0.68), roughness=0.85)
+fender = pipe(5.4, 5.0, 1.6) | scale(1, 1.3, 1) | move(-64, 0, -0.6)
+  | mat("fender_concrete", color=(0.66, 0.64, 0.60), roughness=0.9)
 
-# Stepped art-deco tower legs, narrowing in four stages, capped by the saddle housings
-towers = tower_legs(-64, -1.55) | add(tower_legs(-64, 1.55)) | add(tower_legs(64, -1.55)) | add(tower_legs(64, 1.55))
-  | mat("international_orange", color=(0.78, 0.22, 0.09), metallic=0.3, roughness=0.55)
-
-# Portal struts above the deck, X-bracing below it
-portals = tower_frame(-64) | add(tower_frame(64))
-  | mat("portal_struts", color=(0.75, 0.21, 0.09), metallic=0.3, roughness=0.55)
-
-beacons = sphere(0.18, segs=16, at=[(-64, -1.55, 24.6), (-64, 1.55, 24.6), (64, -1.55, 24.6), (64, 1.55, 24.6)])
+# ---- section 3: towers. Each leg narrows in four stages; every face carries the
+# recessed vertical panels that give the towers their art-deco ribbing.
+def stage(w, d, h, z, x, y) = box(w, d, h, z0=z, at=(x, y, 0)) | bevel(vertical, 0.06, segs=2)
+  | cut(box(w * 0.18, d + 0.2, h - 0.6, z0=z + 0.3, at=[(x - w * 0.27, y, 0), (x + w * 0.27, y, 0)]))
+  | cut(box(w + 0.2, d * 0.16, h - 0.6, z0=z + 0.3, at=[(x, y - d * 0.3, 0), (x, y + d * 0.3, 0)]))
+def leg(x, y) = stage(1.1, 1.7, 8.0, 1.9, x, y) | add(stage(1.0, 1.5, 6.0, 9.85, x, y)) | add(stage(0.9, 1.3, 5.0, 15.8, x, y)) | add(stage(0.8, 1.1, 3.75, 20.75, x, y))
+  | add(box(1.0, 1.25, 0.25, z0=24.45, at=(x, y, 0)) | bevel(all, 0.05, segs=2)) | add(box(0.75, 0.95, 0.35, z0=24.65, at=(x, y, 0)) | bevel(all, 0.08, segs=2))
+def struts(h, z, x) = box(0.8, 3.1, h, z0=z, at=(x, 0, 0)) | bevel(all, 0.05, segs=2)
+  | cut(box(1.0, 0.12, h * 0.7, z0=z + h * 0.15, at=[(x, -1.05 + 0.3 * i, 0) for i in range(8)]))
+def frame(x) = struts(1.5, 9.4, x) | add(struts(1.2, 13.6, x)) | add(struts(1.0, 17.4, x)) | add(struts(1.6, 21.6, x))
+  | add(tube([(x, -1.5, 2.0), (x, 1.5, 5.6)], r=0.16)) | add(tube([(x, 1.5, 2.0), (x, -1.5, 5.6)], r=0.16))
+  | add(box(0.6, 3.1, 0.4, z0=1.9, at=(x, 0, 0)))
+towers = leg(-64, -1.55) | add(leg(-64, 1.55)) | add(leg(64, -1.55)) | add(leg(64, 1.55)) | add(frame(-64)) | add(frame(64))
+  | mat("international_orange", color=(0.76, 0.21, 0.08), metallic=0.3, roughness=0.55)
+beacons = sphere(0.14, segs=16, at=[(-64, -1.55, 25.1), (-64, 1.55, 25.1), (64, -1.55, 25.1), (64, 1.55, 25.1)])
   | mat("aircraft_beacon", color=(1, 0.1, 0.05), emissive=(1, 0.1, 0.05), emissive_strength=3)
 
-# Main cables: parabola across the main span, down to the anchorages each side
+# ---- section 4: main cables with cable bands at every suspender
+def main_cable(y) = tube([(-64 + 2 * i, y, main_z(-64 + 2 * i)) for i in range(65)], r=0.09)
+def side_cable(s, y) = tube([(side_xt(i / 16, s), y, side_z(i / 16)) for i in range(17)], r=0.09)
+def bands(y) = cyl(0.125, 0.12, segs=16, axis=x, at=[(-63 + 1.52 * i, y, main_z(-63 + 1.52 * i)) for i in range(84)])
 cables = main_cable(-1.45) | add(main_cable(1.45))
   | add(side_cable(-1, -1.45)) | add(side_cable(-1, 1.45)) | add(side_cable(1, -1.45)) | add(side_cable(1, 1.45))
-  | mat("cable", color=(0.74, 0.21, 0.09), metallic=0.5, roughness=0.4)
+  | add(bands(-1.45)) | add(bands(1.45))
+  | mat("cable", color=(0.72, 0.20, 0.08), metallic=0.5, roughness=0.4)
 
-# Vertical suspenders every 15 m
-hangers = main_hangers(-1.45) | add(main_hangers(1.45))
-  | add(side_hangers(-1, -1.45)) | add(side_hangers(-1, 1.45)) | add(side_hangers(1, -1.45)) | add(side_hangers(1, 1.45))
-  | mat("hanger", color=(0.74, 0.21, 0.09), metallic=0.5, roughness=0.4)
+# ---- section 5: suspenders, paired ropes every 15.2 m
+def ropes(y) = [cyl(0.014, main_z(-63 + 1.52 * i) - 6.8, segs=6, z0=6.8, at=(-63 + 1.52 * i, y, 0)) for i in range(84)]
+def side_ropes(s, y) = [cyl(0.014, side_z(0.05 + 0.045 * i) - 6.8, segs=6, z0=6.8, at=(side_xt(0.05 + 0.045 * i, s), y, 0)) for i in range(17)]
+suspenders = ropes(-1.42) | add(ropes(-1.48)) | add(ropes(1.42)) | add(ropes(1.48))
+  | add(side_ropes(-1, -1.45)) | add(side_ropes(-1, 1.45)) | add(side_ropes(1, -1.45)) | add(side_ropes(1, 1.45))
+  | mat("suspender", color=(0.72, 0.20, 0.08), metallic=0.5, roughness=0.4)
 
-# Deck: roadway slab over a stiffening truss, with lane lines and rails
-road = box(206, 2.7, 0.14, z0=6.62)
-  | mat("asphalt", color=(0.20, 0.20, 0.22), roughness=0.9)
-lanes = box(206, 0.03, 0.01, z0=6.765, at=[(0, -1.0 + 0.33 * i, 0) for i in range(7)])
-  | mat("lane_paint", color=(0.92, 0.92, 0.85), roughness=0.6)
-truss = truss_side(-1.35) | add(truss_side(1.35))
-  | add(box(0.12, 2.7, 0.12, z0=5.85, at=[(-103 + 3 * i, 0, 0) for i in range(69)]))
-  | mat("truss_orange", color=(0.72, 0.20, 0.08), metallic=0.35, roughness=0.55)
+# ---- section 6: stiffening truss (Warren pattern) and floor beams
+def chord(y, z) = box(206, 0.12, 0.12, z0=z, at=(0, y, 0))
+def warren(y) = tube([(-103 + 1.52 * i, y, 5.92 + 0.62 * (0.5 + 0.5 * cos(pi * i))) for i in range(136)], r=0.035)
+truss_chords = chord(-1.35, 5.85) | add(chord(-1.35, 6.5)) | add(chord(1.35, 5.85)) | add(chord(1.35, 6.5))
+  | mat("truss_orange", color=(0.70, 0.19, 0.08), metallic=0.35, roughness=0.55)
+truss_south = warren(-1.35)
+  | mat("truss_orange", color=(0.70, 0.19, 0.08), metallic=0.35, roughness=0.55)
+truss_north = warren(1.35)
+  | mat("truss_orange", color=(0.70, 0.19, 0.08), metallic=0.35, roughness=0.55)
+truss_posts = box(0.07, 0.07, 0.7, z0=5.85, at=[(-103 + 1.52 * i, -1.35, 0) for i in range(136)])
+  | add(box(0.07, 0.07, 0.7, z0=5.85, at=[(-103 + 1.52 * i, 1.35, 0) for i in range(136)]))
+  | mat("truss_orange", color=(0.70, 0.19, 0.08), metallic=0.35, roughness=0.55)
+floor_beams = box(0.1, 2.62, 0.1, z0=5.86, at=[(-103 + 1.52 * i, 0, 0) for i in range(136)])
+  | mat("truss_orange", color=(0.70, 0.19, 0.08), metallic=0.35, roughness=0.55)
+lateral_bracing = tube([(-103 + 3.04 * i, -1.3 + 2.6 * (0.5 + 0.5 * cos(pi * i)), 5.8) for i in range(68)], r=0.03)
+  | mat("truss_orange", color=(0.70, 0.19, 0.08), metallic=0.35, roughness=0.55)
 
-cars = box(0.45, 0.18, 0.14, z0=6.77, at=[(-100 + 13 * i + 4 * sin(i * 7.1), 1.15 * sin(i * 2.3), 0) for i in range(16)]) | bevel(all, 0.04, segs=2)
-  | mat("cars", color=(0.85, 0.86, 0.88), metallic=0.6, roughness=0.3)
+# ---- section 7: roadway, sidewalks, median, rails and lamps
+road = box(206, 2.3, 0.14, z0=6.62)
+  | mat("asphalt", color=(0.19, 0.19, 0.21), roughness=0.9)
+sidewalks = box(206, 0.22, 0.2, z0=6.62, at=[(0, -1.26, 0), (0, 1.26, 0)])
+  | mat("sidewalk", color=(0.62, 0.60, 0.56), roughness=0.85)
+lanes = box(206, 0.025, 0.01, z0=6.765, at=[(0, -0.95 + 0.38 * i, 0) for i in range(6)])
+  | mat("lane_paint", color=(0.92, 0.92, 0.86), roughness=0.6)
+median = box(206, 0.06, 0.09, z0=6.76)
+  | mat("median_barrier", color=(0.85, 0.70, 0.15), roughness=0.5)
+rails = box(206, 0.04, 0.04, z0=7.1, at=[(0, -1.37, 0), (0, 1.37, 0)])
+  | add(box(206, 0.03, 0.03, z0=6.95, at=[(0, -1.37, 0), (0, 1.37, 0)]))
+  | mat("railing_orange", color=(0.74, 0.21, 0.08), metallic=0.3, roughness=0.5)
+rail_posts_south = box(0.035, 0.035, 0.32, z0=6.8, at=[(-103 + 0.5 * i, -1.37, 0) for i in range(413)])
+  | mat("railing_orange", color=(0.74, 0.21, 0.08), metallic=0.3, roughness=0.5)
+rail_posts_north = box(0.035, 0.035, 0.32, z0=6.8, at=[(-103 + 0.5 * i, 1.37, 0) for i in range(413)])
+  | mat("railing_orange", color=(0.74, 0.21, 0.08), metallic=0.3, roughness=0.5)
+lamp_posts = cyl(0.025, 0.95, segs=10, z0=6.8, at=[(-100 + 5 * i, -1.34, 0) for i in range(41)])
+  | add(cyl(0.025, 0.95, segs=10, z0=6.8, at=[(-97.5 + 5 * i, 1.34, 0) for i in range(40)]))
+  | add(box(0.05, 0.3, 0.03, z0=7.72, at=[(-100 + 5 * i, -1.22, 0) for i in range(41)]))
+  | add(box(0.05, 0.3, 0.03, z0=7.72, at=[(-97.5 + 5 * i, 1.22, 0) for i in range(40)]))
+  | mat("lamp_post", color=(0.70, 0.19, 0.08), metallic=0.4, roughness=0.5)
+lamps = box(0.12, 0.08, 0.04, z0=7.68, at=[(-100 + 5 * i, -1.08, 0) for i in range(41)])
+  | add(box(0.12, 0.08, 0.04, z0=7.68, at=[(-97.5 + 5 * i, 1.08, 0) for i in range(40)]))
+  | mat("sodium_lamp", color=(1, 0.8, 0.45), emissive=(1, 0.72, 0.35), emissive_strength=2)
+
+# ---- section 8: anchorages with their art-deco pylons, and the approach viaducts
+def anchorage(x) = box(6.5, 7.0, 5.7, z0=0.9, at=(x, 0, 0)) | bevel(vertical, 0.3, segs=2)
+  | cut(box(6.7, 0.3, 4.0, z0=1.6, at=[(x, -2.4 + 1.2 * i, 0) for i in range(5)]))
+def pylon(x, y) = box(1.1, 1.1, 3.0, z0=6.6, at=(x, y, 0)) | bevel(vertical, 0.1, segs=2) | add(box(0.8, 0.8, 1.2, z0=9.6, at=(x, y, 0)) | bevel(all, 0.1, segs=2))
+  | cut(box(0.25, 1.3, 2.4, z0=6.9, at=(x, y, 0)))
+anchorages = anchorage(-99) | add(anchorage(99))
+  | add(pylon(-99, -2.2)) | add(pylon(-99, 2.2)) | add(pylon(99, -2.2)) | add(pylon(99, 2.2))
+  | mat("anchorage_concrete", color=(0.76, 0.74, 0.70), roughness=0.85)
+def bent(x, z) = box(0.3, 0.3, 5.86 - z, z0=z, at=[(x, -1.1, 0), (x, 1.1, 0)]) | add(box(0.35, 2.6, 0.25, z0=5.6, at=(x, 0, 0)))
+  | add(tube([(x, -1.1, z + 0.3), (x, 1.1, 5.5)], r=0.06)) | add(tube([(x, 1.1, z + 0.3), (x, -1.1, 5.5)], r=0.06))
+viaduct = bent(-102.5, 2.5) | add(bent(102.5, 3.1))
+  | mat("viaduct_steel", color=(0.70, 0.19, 0.08), metallic=0.35, roughness=0.55)
+
+# ---- section 9: traffic in both directions
+cars = box(0.42, 0.17, 0.12, z0=6.78, at=[(-98 + 12.6 * i + 4 * sin(i * 7.1), -0.76 + 0.38 * (0.5 + 0.5 * sin(i * 3.3)), 0) for i in range(16)]) | bevel(all, 0.05, segs=2)
+  | add(box(0.42, 0.17, 0.12, z0=6.78, at=[(-95 + 13.1 * i + 4 * sin(i * 5.3), 0.38 + 0.38 * (0.5 + 0.5 * sin(i * 2.1)), 0) for i in range(15)]) | bevel(all, 0.05, segs=2))
+  | mat("car_paint", color=(0.82, 0.84, 0.87), metallic=0.7, roughness=0.3)

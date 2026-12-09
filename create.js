@@ -110,7 +110,7 @@ const systemPrompt = () => (systemPromise ??= (async () => {
   const [eng, guide] = await Promise.all([engine(), fetch("vendor/sculta/guide.txt").then((r) => r.text())]);
   return `You design 3D models with Sculta-Pipe, a declarative modeling language whose scripts are evaluated by the Sculta engine in strict mode: every named part must be a watertight manifold solid. Coordinates are Z-up and in metres unless the script sets units().
 
-Reply in exactly this shape and nothing else:
+Unless a message asks for a different shape (a plan, or one part of a plan), reply in exactly this shape and nothing else:
 Title: <a short name for the model, 2-5 words>
 \`\`\`sculta
 <the complete script>
@@ -154,7 +154,7 @@ function build(eng, script) {
   } finally { s.free(); }
 }
 
-async function ask(client, onText) {
+async function ask(client, onText, messages = convo) {
   const stream = client.beta.messages.stream({
     model: MODEL,
     max_tokens: 64000,
@@ -163,7 +163,7 @@ async function ask(client, onText) {
     thinking: { type: "adaptive" },
     output_config: { effort: "high" },
     system: [{ type: "text", text: await systemPrompt(), cache_control: { type: "ephemeral" } }],
-    messages: convo,
+    messages,
   });
   stream.on("text", onText);
   return stream.finalMessage();
@@ -262,6 +262,107 @@ async function run(userText) {
 }
 
 // Shared by Claude-made objects and city maps (city.js calls it too).
+// ---------- Part-by-part generation ----------
+// Claude first plans the model as a list of parts (with real sizes and a box for each),
+// then writes every part in its own request, so each gets full attention. Each part is
+// built and fixed on its own, and the finished parts are joined into one script.
+const PART_FIXES = 2, PARALLEL = 3;
+const jsonBlock = (text) => { const m = text.match(/```json\s*\n([\s\S]*?)```/) || text.match(/(\{[\s\S]*\})/); return m ? JSON.parse(m[1]) : null; };
+const planRequest = (what) => `${what}
+
+Don't write the model yet: plan it so that it can be built one part at a time, as detailed as a hand-made model on Sketchfab.
+Reply with a single \`\`\`json block, nothing else:
+{"title": "2-5 words", "unit": "what 1 unit means, e.g. 1 = 10 m",
+ "header": "Sculta lines every part can use: only key dimensions as constants and def helper functions, no meshes",
+ "parts": [{"id": "snake_case_name", "what": "what this part is, its real size, and every detail it needs (counts, spacing, profiles, colours, materials)", "box": [[xmin, ymin, zmin], [xmax, ymax, zmax]]}]}
+Use 6 to 14 parts that together make the whole thing, each one coherent assembly (for example "north_tower", "main_cables", "deck_truss"), with boxes that fit together. Z is up and the model rests on z = 0. The header must follow the engine rules (only range() loops, no floor, %, min, max, rand or comparisons).`;
+const partRequest = (plan, part) => `Plan for "${plan.title}" (${plan.unit}):
+\`\`\`json
+${JSON.stringify(plan, null, 1)}
+\`\`\`
+
+Write only the part "${part.id}": ${part.what}
+Make it as detailed and faithful as a hand-made model: model the secondary details, repeated elements at their real count and spacing, true curves, bevels on visible edges and real materials. It must sit inside its box ${JSON.stringify(part.box)}.
+The shared header is already run before your code, so don't repeat it. Start every top-level name you create with "${part.id}_" (and throwaway helpers with "_${part.id}_"), so it can't clash with other parts. Give each visible piece a mat(...).
+Reply with one \`\`\`sculta block and nothing else.`;
+
+async function pool(items, n, fn) {
+  const out = new Array(items.length); let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); } }));
+  return out;
+}
+async function runDetailed(request) {
+  if (!sessionKey) { setLog("Add your Anthropic API key first.", "error"); keyInput.focus(); return; }
+  const client = new Anthropic({ apiKey: sessionKey, dangerouslyAllowBrowser: true });
+  goBtn.disabled = true;
+  try {
+    setLog("Loading the Sculta engine…");
+    const eng = await engine();
+    // 1. The plan
+    setLog("Claude is planning the model, part by part…");
+    const planMsgs = [{ role: "user", content: typeof request === "string" ? planRequest(request) : [...request.slice(0, -1), { type: "text", text: planRequest(request.at(-1).text) }] }];
+    let plan = null;
+    for (let i = 0; i < 2 && !plan; i++) {
+      const msg = await ask(client, () => {}, planMsgs);
+      if (msg.stop_reason === "refusal") throw new Error("Claude declined this request. Try describing a different object.");
+      const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+      try { plan = jsonBlock(text); if (!plan?.parts?.length) throw new Error("no parts"); }
+      catch { plan = null; planMsgs.push({ role: "assistant", content: msg.content }, { role: "user", content: "That wasn't a valid ```json plan with parts. Send the plan again in the required shape." }); }
+    }
+    if (!plan) throw new Error("Claude didn't return a usable plan. Try again.");
+    plan.parts = plan.parts.slice(0, 16);
+    const header = String(plan.header || "").trim();
+    if (header) { try { const s = eng.createSession(); try { s.eval(header, { strict: true }); } finally { s.free(); } } catch (e) { throw new Error("The plan's shared header doesn't run: " + e.message); } }
+
+    // 2. Each part on its own, a few at a time; the viewer fills in as parts finish
+    const done = new Array(plan.parts.length).fill(null);
+    let finished = 0, failed = [];
+    const status = () => setLog(`“${plan.title}”: ${plan.parts.length} parts planned · ${finished} written${failed.length ? ` · ${failed.length} skipped` : ""}${finished < plan.parts.length ? " · Claude is writing the rest…" : ""}`);
+    status();
+    const showSoFar = async () => {
+      const code = [header, ...done.filter(Boolean)].join("\n\n");
+      try { const out = build(eng, code); await window.previewModel(out.glb.slice().buffer, plan.title, finished === 1); } catch {}
+    };
+    await pool(plan.parts, PARALLEL, async (part, i) => {
+      const msgs = [{ role: "user", content: partRequest(plan, part) }];
+      for (let attempt = 0; attempt <= PART_FIXES; attempt++) {
+        const msg = await ask(client, () => {}, msgs);
+        if (msg.stop_reason === "refusal") break;
+        msgs.push({ role: "assistant", content: msg.content });
+        const code = extract(msg.content.filter((b) => b.type === "text").map((b) => b.text).join("")).script;
+        if (!code) { msgs.push({ role: "user", content: "Reply with one ```sculta block." }); continue; }
+        try {
+          build(eng, (header ? header + "\n\n" : "") + code);
+          done[i] = `# ---- ${part.id}: ${String(part.what).split(/[.;\n]/)[0].slice(0, 90)}\n${code}`;
+          finished++; status(); await showSoFar();
+          return;
+        } catch (err) {
+          msgs.push({ role: "user", content: "The engine rejected this part:\n" + String(err.message).slice(0, 2000) + "\nFix it and send the whole part again." });
+        }
+      }
+      failed.push(part.id); status();
+    });
+
+    // 3. Join the parts into one script and build it
+    const parts = done.filter(Boolean);
+    if (!parts.length) throw new Error("None of the parts built. Try again or describe it differently.");
+    const script = `# ${plan.title} (${plan.unit}), written part by part\n${header}\n\n${parts.join("\n\n")}`;
+    setLog("Joining the parts…");
+    const out = build(eng, script);
+    await window.showModel(out.glb.slice().buffer, plan.title);
+    convo = [{ role: "user", content: typeof request === "string" ? request : "Make a 3D model of the object in my pictures." }, { role: "assistant", content: `Title: ${plan.title}\n\`\`\`sculta\n${script}\n\`\`\`` }];
+    setCreateResult({ title: plan.title, script, glb: out.glb, meta: `${parts.length} of ${plan.parts.length} planned parts · ${out.parts} pieces · built in your browser`, saved: { script } });
+    setLog(`Done: ${parts.length} parts${failed.length ? ` (skipped ${failed.join(", ")}: ${failed.length > 1 ? "they" : "it"} wouldn't build)` : ""}, all watertight.`, failed.length ? "" : "ok");
+  } catch (err) {
+    let msg = err?.message || String(err);
+    if (err instanceof Anthropic.AuthenticationError) msg = "That API key was rejected. Check it and try again.";
+    else if (err instanceof Anthropic.RateLimitError) msg = "Rate limited by the API. Wait a moment and try again.";
+    else if (err instanceof Anthropic.APIConnectionError) msg = "Couldn't reach the Anthropic API. Check your connection.";
+    else if (err instanceof Anthropic.APIError) msg = `API error ${err.status ?? ""}: ${msg}`;
+    setLog(msg, "error");
+  } finally { goBtn.disabled = false; }
+}
+
 function setCreateResult({ title, meta, script = "", glb = null, getGlb = null, saved = null, save = true }) {
   currentTitle = title; currentScript = script; currentGlb = glb; currentGetGlb = getGlb;
   result.hidden = false;
@@ -324,7 +425,7 @@ $("genForm").addEventListener("submit", (e) => {
       { type: "text", text: `These ${pics.length} picture${pics.length > 1 ? "s show" : " shows"} one object (photos, or frames from a video moving around it). Work out what the main object is, and its proportions, parts and colours, from all of them together, and make a 3D model of it.${t ? `\nThe person adds: “${t}”` : ""}` },
     ];
     clearBox(); convo = [];
-    run(content);
+    ($("detailed").checked ? runDetailed : run)(content);
     return;
   }
   if (!t) { setLog("Type what to make, attach a photo or video, or pick a place on the map."); promptEl.focus(); return; }
@@ -337,7 +438,7 @@ $("genForm").addEventListener("submit", (e) => {
   lastPrompt = t;
   if (CITY_RE.test(t) && window.openCityPicker) { clearBox(); setLog("Pick the area on the map."); window.openCityPicker(placeFrom(t)); return; }
   clearBox(); convo = [];
-  run(`Make a 3D model of: ${t}`);
+  ($("detailed").checked ? runDetailed : run)(`Make a 3D model of: ${t}`);
 });
 $("mapOpen").addEventListener("click", () => {
   const t = promptEl.value.trim();
