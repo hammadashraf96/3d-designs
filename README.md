@@ -6,7 +6,7 @@ A small gallery of 3D models built with [Sculta](https://github.com/wrong-nebula
 - `models/`: gallery scripts (`.sculta`), renders, and glTF exports
 - `create.js`: the generator (Anthropic SDK in the browser + Sculta WASM)
 - `city.js`: city maps. Ask for a map of a place, pick an area on a world map, and it is built in 3D from OpenStreetMap. Ported from [city3d-skill](https://github.com/ildargiv/city3d-skill) (MIT, `vendor/city3d/LICENSE.txt`). Map data © OpenStreetMap contributors (ODbL).
-- `video.js`: video to 3D. Either Claude models the object from sharp frames picked in the browser, or you run city3d-skill's photogrammetry commands locally and open the scan here.
+- `video.js`: photos or video to 3D. Either Claude models the object from your photos or from sharp video frames picked in the browser, or you run city3d-skill's photogrammetry commands locally and open the scan here.
 - `vendor/sculta/`: Sculta's browser build, GPL-3.0 (see `vendor/sculta/LICENSE.txt`)
 
 The generator needs your own Anthropic API key. It is kept in your browser and sent only to api.anthropic.com; this repo and site hold no key.
