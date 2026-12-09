@@ -105,7 +105,7 @@ python3 skills/city-3d/scripts/photogrammetry.py photos/my-object --work work/my
 
 # 3. Dense mesh with texture (slow on CPU)
 python3 skills/city-3d/scripts/photogrammetry.py photos/my-object --work work/my-object --stage mesh
-# Result: work/my-object/mvs/scene_textured.obj  (open it with the button below)
+# Result: work/my-object/mvs/scene_textured.obj  (open it with the button below, or paste it)
 
 # Only one photo? A rough relief from a depth network (a guess, not a measurement):
 python3 skills/city-3d/scripts/depth_relief.py photo.jpg --out depth/
@@ -129,13 +129,14 @@ python3 skills/city-3d/scripts/photogrammetry.py frames/${stem} --work work/${st
 # for colours, convert it to .glb in Blender first)`;
 }
 
-$("vidFile").addEventListener("change", (e) => {
-  const files = [...e.target.files];
+function takeMedia(files) {
+  files = [...files];
   if (!files.length) return;
-  if (files[0].type.startsWith("video/")) { photoMode = false; extract(files[0]); }
+  const video = files.find((f) => f.type.startsWith("video/"));
+  if (video) { photoMode = false; extract(video); }
   else loadPhotos(files);
-  e.target.value = "";
-});
+}
+$("vidFile").addEventListener("change", (e) => { takeMedia(e.target.files); e.target.value = ""; });
 $("vidClaude").addEventListener("click", () => {
   const use = [...document.querySelectorAll("#vidFrames input:checked")].map((c) => frames[+c.dataset.i]).filter(Boolean);
   if (!use.length) { status("Tick at least one frame.", "error"); return; }
@@ -154,8 +155,8 @@ $("vidCopy").addEventListener("click", async (e) => {
 // Open a scan made on the user's computer (.glb, .gltf or .obj).
 const loaded = {};
 const script = (src) => (loaded[src] ??= new Promise((res, rej) => { const s = Object.assign(document.createElement("script"), { src }); s.onload = res; s.onerror = () => rej(new Error("Couldn't load " + src)); document.head.append(s); }));
-$("scanFile").addEventListener("change", async (e) => {
-  const f = e.target.files[0]; if (!f) return;
+$("scanFile").addEventListener("change", async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) openScan(f); });
+async function openScan(f) {
   const ext = f.name.split(".").pop().toLowerCase();
   status(`Opening ${f.name}…`);
   try {
@@ -169,6 +170,49 @@ $("scanFile").addEventListener("change", async (e) => {
     } else throw new Error("Open a .glb, .gltf or .obj file.");
     status(`Showing ${f.name} in the viewer.`, "ok");
   } catch (err) { status("Couldn't open that file: " + (err.message || err), "error"); }
-  e.target.value = "";
+}
+
+// ---------- Paste ----------
+// Ctrl+V / Cmd+V anywhere (except while typing in a text box), or in the paste area.
+// Pictures and videos go to "Model it with Claude"; .glb/.gltf/.obj files open in the viewer.
+const isScan = (f) => /\.(glb|gltf|obj)$/i.test(f.name);
+const isMedia = (f) => /^(image|video)\//.test(f.type);
+function takePasted(files) {
+  files = [...files];
+  const scan = files.find(isScan), media = files.filter(isMedia);
+  if (scan) { openScan(scan); return true; }
+  if (media.length) { document.getElementById("video").scrollIntoView({ block: "start" }); takeMedia(media); return true; }
+  if (files.length) status("Paste a photo, a video, or a .glb/.obj scan.", "error");
+  return false;
+}
+document.addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  const typing = e.target.closest?.("input[type=text], input[type=password], textarea") && !e.target.closest?.("#pasteZone");
+  if (!files.length) {
+    if (e.target.closest?.("#pasteZone")) { e.preventDefault(); status("Nothing to paste. Copy a picture or a file first.", "error"); }
+    return;
+  }
+  if (typing && !files.some((f) => isMedia(f) || isScan(f))) return;
+  e.preventDefault();
+  takePasted(files);
+});
+// The paste area is editable only so Safari and phones offer "Paste" there; typing does nothing.
+$("pasteZone").addEventListener("beforeinput", (e) => { if (e.inputType !== "insertFromPaste") e.preventDefault(); });
+$("pasteZone").addEventListener("drop", (e) => { e.preventDefault(); takePasted(e.dataTransfer?.files || []); });
+// The Paste button reads the clipboard directly (Chrome and Edge allow pictures; other
+// browsers may refuse, in which case Ctrl+V / Cmd+V still works).
+$("pasteBtn").addEventListener("click", async () => {
+  try {
+    const items = await navigator.clipboard.read();
+    const files = [];
+    for (const it of items) {
+      const type = it.types.find((t) => t.startsWith("image/") || t.startsWith("video/"));
+      if (type) { const b = await it.getType(type); files.push(new File([b], `pasted.${type.split("/")[1]}`, { type })); }
+    }
+    if (!takePasted(files)) status("The clipboard has no picture in it. Copy one, or press Ctrl+V / Cmd+V on this page to paste files.", "error");
+  } catch {
+    status("This browser won't let the button read the clipboard. Click the paste area and press Ctrl+V (Cmd+V on a Mac) instead.", "error");
+    $("pasteZone").focus();
+  }
 });
 renderCommands();

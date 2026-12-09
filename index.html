@@ -89,6 +89,10 @@ dialog#cityDialog::backdrop{background:rgba(5,12,20,.6)}
 .stage .attrib{position:absolute;right:12px;top:12px;color:#d6e4ee;font-size:12px;text-shadow:0 1px 4px rgba(0,0,0,.5)}
 .file{position:relative;align-self:flex-start;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .file:focus-within{outline:3px solid #5fb3ff;outline-offset:2px}
+.pick{display:flex;gap:8px;flex-wrap:wrap}
+.paste{border:2px dashed var(--line);border-radius:12px;padding:14px;font-size:14px;color:var(--muted);cursor:text;min-height:44px}
+.paste:focus{outline:none;border-color:var(--accent);color:var(--ink);background:var(--bg)}
+kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg)}
 .frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
 .frames:empty{display:none}
 .frame{position:relative;display:block;border-radius:8px;overflow:hidden;border:1px solid var(--line);cursor:pointer}
@@ -183,7 +187,11 @@ dialog#cityDialog::backdrop{background:rgba(5,12,20,.6)}
     <div class="create">
       <div class="panel">
         <span class="lbl">Quick model with Claude</span>
-        <label class="btn file">Choose photos or a video<input id="vidFile" type="file" accept="image/*,video/*" multiple></label>
+        <div class="pick">
+          <label class="btn file">Choose photos or a video<input id="vidFile" type="file" accept="image/*,video/*" multiple></label>
+          <button class="btn" id="pasteBtn" type="button">Paste</button>
+        </div>
+        <div class="paste" id="pasteZone" contenteditable="true" spellcheck="false" role="textbox" aria-label="Paste area: click here, then press Control V or Command V to paste a picture, video or scan file">Or click here and press <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>⌘</kbd>+<kbd>V</kbd> on a Mac) to paste a picture, a video, or a .glb/.obj scan. Pasting anywhere on the page works too.</div>
         <div class="frames" id="vidFrames"></div>
         <label for="vidNote" class="lbl">Anything Claude should know? (optional)</label>
         <input id="vidNote" type="text" placeholder="It's my grandmother's teapot, about 20 cm tall">
