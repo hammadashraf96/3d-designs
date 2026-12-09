@@ -189,29 +189,73 @@ function takePasted(files) {
   if (files.length) status("Paste a photo, a video, or a .glb/.obj scan.", "error");
   return false;
 }
-document.addEventListener("paste", (e) => {
-  const files = [...(e.clipboardData?.files || [])];
-  const typing = e.target.closest?.("input[type=text], input[type=password], textarea") && !e.target.closest?.("#pasteZone");
-  if (!files.length) {
-    if (e.target.closest?.("#pasteZone")) { e.preventDefault(); status("Nothing to paste. Copy a picture or a file first.", "error"); }
-    return;
-  }
-  if (typing && !files.some((f) => isMedia(f) || isScan(f))) return;
-  e.preventDefault();
-  takePasted(files);
+// Pictures can arrive as files, as clipboard items, or (copied from a web page) only as
+// HTML with an <img> in it. Read all of them; links are fetched when the site allows it.
+function clipboardFiles(dt) {
+  const files = [...(dt?.files || [])];
+  if (!files.length) for (const it of dt?.items || []) if (it.kind === "file") { const f = it.getAsFile(); if (f) files.push(f); }
+  return files;
+}
+function clipboardImageUrl(dt) {
+  const html = dt?.getData("text/html");
+  if (html) { const img = new DOMParser().parseFromString(html, "text/html").querySelector("img[src]"); if (img) return img.getAttribute("src"); }
+  const text = (dt?.getData("text/uri-list") || dt?.getData("text/plain") || "").trim();
+  return /^(data:image\/|https?:\/\/\S+\.(png|jpe?g|webp|gif|avif)(\?\S*)?$)/i.test(text) ? text : "";
+}
+async function fileFromUrl(url) {
+  const r = await fetch(url, { mode: "cors" });
+  if (!r.ok) throw new Error(String(r.status));
+  const b = await r.blob();
+  if (!b.type.startsWith("image/")) throw new Error("not an image");
+  return new File([b], "pasted." + (b.type.split("/")[1] || "png"), { type: b.type });
+}
+const inZone = (t) => !!t?.closest?.("#pasteZone");
+document.addEventListener("paste", async (e) => {
+  const dt = e.clipboardData, zone = inZone(e.target);
+  const typing = !zone && e.target.closest?.("input, textarea, [contenteditable=true]");
+  const files = clipboardFiles(dt);
+  const url = files.length ? "" : clipboardImageUrl(dt);
+  // Plain text pasted into a text box stays normal typing.
+  if (typing && !files.some((f) => isMedia(f) || isScan(f)) && !(url && /^data:image\//.test(url))) return;
+  if (!files.length && !url && !zone) return;
+  e.preventDefault();                       // never let the browser insert anything itself
+  if (files.length) { takePasted(files); return; }
+  if (!url) { status("There's no picture or file on the clipboard. Copy a picture (or a photo/video file) first.", "error"); return; }
+  status("Getting the pasted picture…");
+  try { takePasted([await fileFromUrl(url)]); }
+  catch { status("That website won't let other pages use its picture. Save the picture to your device and choose it, or right-click it and pick “Copy image” and paste again.", "error"); }
 });
-// The paste area is editable only so Safari and phones offer "Paste" there; typing does nothing.
-$("pasteZone").addEventListener("beforeinput", (e) => { if (e.inputType !== "insertFromPaste") e.preventDefault(); });
-$("pasteZone").addEventListener("drop", (e) => { e.preventDefault(); takePasted(e.dataTransfer?.files || []); });
+// The paste area is editable only so Safari and phones offer "Paste" there. Nothing may
+// be typed, dropped or pasted into it as content; if a browser slips something in, undo it.
+const zoneEl = $("pasteZone"), zoneHTML = zoneEl.innerHTML;
+zoneEl.addEventListener("beforeinput", (e) => e.preventDefault());
+zoneEl.addEventListener("input", () => { if (zoneEl.innerHTML !== zoneHTML) zoneEl.innerHTML = zoneHTML; });
+zoneEl.addEventListener("dragover", (e) => e.preventDefault());
+zoneEl.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  const files = clipboardFiles(e.dataTransfer), url = files.length ? "" : clipboardImageUrl(e.dataTransfer);
+  if (files.length) takePasted(files);
+  else if (url) { try { takePasted([await fileFromUrl(url)]); } catch { status("That website won't let other pages use its picture. Save it to your device and choose it instead.", "error"); } }
+});
 // The Paste button reads the clipboard directly (Chrome and Edge allow pictures; other
 // browsers may refuse, in which case Ctrl+V / Cmd+V still works).
 $("pasteBtn").addEventListener("click", async () => {
   try {
     const items = await navigator.clipboard.read();
     const files = [];
+    let html = "";
     for (const it of items) {
       const type = it.types.find((t) => t.startsWith("image/") || t.startsWith("video/"));
       if (type) { const b = await it.getType(type); files.push(new File([b], `pasted.${type.split("/")[1]}`, { type })); }
+      else if (it.types.includes("text/html")) html = await (await it.getType("text/html")).text();
+    }
+    if (!files.length && html) {
+      const url = clipboardImageUrl({ getData: (t) => (t === "text/html" ? html : "") });
+      if (url) {
+        status("Getting the pasted picture…");
+        try { files.push(await fileFromUrl(url)); }
+        catch { status("That website won't let other pages use its picture. Save the picture to your device and choose it instead.", "error"); return; }
+      }
     }
     if (!takePasted(files)) status("The clipboard has no picture in it. Copy one, or press Ctrl+V / Cmd+V on this page to paste files.", "error");
   } catch {
