@@ -95,7 +95,8 @@ dialog#cityDialog::backdrop{background:rgba(5,12,20,.6)}
 .file{position:relative;align-self:flex-start;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .file:focus-within{outline:3px solid #5fb3ff;outline-offset:2px}
 .pick{display:flex;gap:8px;flex-wrap:wrap}
-.paste{border:2px dashed var(--line);border-radius:12px;padding:14px;font-size:14px;color:var(--muted);cursor:text;min-height:44px}
+.paste{border:2px dashed var(--line);border-radius:12px;padding:14px;font-size:14px;color:var(--muted);cursor:text;min-height:44px;max-height:120px;overflow:hidden;caret-color:transparent}
+.paste img{display:none}
 .paste:focus{outline:none;border-color:var(--accent);color:var(--ink);background:var(--bg)}
 kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg)}
 .frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
