@@ -99,6 +99,50 @@ async function ask(client, onText) {
   return stream.finalMessage();
 }
 
+// ---------- Live preview ----------
+// While Claude streams the script, build every statement that is already complete
+// (non-strict, so half-finished geometry still shows) and show it in the viewer.
+const live = { text: "", last: "", busy: false, timer: null, frames: 0, gen: 0 };
+function completeStatements(text) {
+  const start = text.search(/```(?:sculta)?\s*\n/);
+  if (start < 0) return "";
+  let code = text.slice(start).replace(/^```(?:sculta)?\s*\n/, "");
+  const end = code.indexOf("```");
+  if (end >= 0) return code.slice(0, end);            // block finished: all of it
+  const lines = code.split("\n");
+  const partial = lines.pop();                         // the line being written
+  const topLevel = (l) => /^\S/.test(l) && !/^\|/.test(l);
+  // A new statement has started, so everything before it is complete.
+  if (topLevel(partial)) return lines.join("\n");
+  // Otherwise the last statement may still get more "| op" lines: leave it out.
+  let k = lines.length - 1;
+  while (k >= 0 && !topLevel(lines[k])) k--;
+  return lines.slice(0, Math.max(0, k)).join("\n");
+}
+function schedulePreview(text, eng) {
+  live.text = text;
+  if (live.timer || live.busy) return;
+  live.timer = setTimeout(async () => {
+    live.timer = null;
+    const code = completeStatements(live.text);
+    if (!code.trim() || code === live.last) return;
+    live.busy = true; live.last = code;
+    const gen = live.gen, s = eng.createSession();
+    try {
+      const obs = s.eval(code, { strict: false });
+      if (Object.keys(obs.parts).length && gen === live.gen) {
+        await window.previewModel(s.exportSceneBytes("glb").slice().buffer, `Live preview: ${Object.keys(obs.parts).length} part${Object.keys(obs.parts).length > 1 ? "s" : ""} so far`, live.frames++ === 0);
+      }
+    } catch { /* a statement that doesn't build yet: keep the last good preview */ }
+    finally {
+      s.free(); live.busy = false;
+      if (gen === live.gen && completeStatements(live.text) !== live.last) schedulePreview(live.text, eng);
+    }
+  }, 350);
+}
+// A new generation (gen) makes any preview still building drop its result.
+function resetPreview() { clearTimeout(live.timer); Object.assign(live, { text: "", last: "", timer: null, frames: 0, gen: live.gen + 1 }); }
+
 async function run(userText) {
   if (!sessionKey) { setLog("Add your Anthropic API key first.", "error"); keyInput.focus(); return; }
   const client = new Anthropic({ apiKey: sessionKey, dangerouslyAllowBrowser: true });
@@ -110,7 +154,14 @@ async function run(userText) {
     for (let attempt = 0; attempt <= MAX_FIXES; attempt++) {
       let chars = 0;
       setLog(attempt ? `Claude is fixing the script (try ${attempt + 1})…` : "Claude is designing your model…");
-      const msg = await ask(client, (d) => { chars += d.length; setLog(`${attempt ? "Fixing" : "Writing"} the script… ${chars} characters`); });
+      let streamed = "";
+      resetPreview();
+      const msg = await ask(client, (d) => {
+        chars += d.length; streamed += d;
+        setLog(`${attempt ? "Fixing" : "Writing"} the script… ${chars} characters${live.frames ? " · live preview in the viewer" : ""}`);
+        if ($("livePreview").checked) schedulePreview(streamed, eng);
+      });
+      resetPreview();
       if (msg.stop_reason === "refusal") { convo.pop(); throw new Error("Claude declined this request. Try describing a different object."); }
       convo.push({ role: "assistant", content: msg.content });   // passed back unchanged
       const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
