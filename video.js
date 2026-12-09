@@ -17,6 +17,7 @@ const status = (t, k = "") => { const el = $("genLog"); el.textContent = t; el.d
 // ---------- the attachment strip ----------
 function render() {
   const busy = pending ? `<div class="att busy">Reading…</div>` : "";
+  $("engineWrap").hidden = !items.length;
   $("attachments").innerHTML = items.map((a) => `<div class="att"><img src="${a.url}" alt="${a.tag === "video" ? "Video frame" : "Photo"}">${a.tag ? `<span class="tag">${a.tag}</span>` : ""}<button class="x" type="button" data-rm="${a.id}" aria-label="Remove this picture">×</button></div>`).join("") + busy;
 }
 $("attachments").addEventListener("click", (e) => {

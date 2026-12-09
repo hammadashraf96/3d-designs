@@ -36,6 +36,73 @@ $("saveKey").addEventListener("click", () => {
 $("forgetKey").addEventListener("click", () => { sessionKey = ""; store.del(KEY_STORE); remember.checked = false; showKeyState(); });
 showKeyState();
 
+// ---------- FAL key (Hunyuan 3D) ----------
+const FAL_STORE = "sculta-site.falKey";
+let falKey = store.get(FAL_STORE) || "";
+if (falKey) $("rememberFal").checked = true;
+function showFalState() {
+  $("falState").textContent = falKey ? "Key set" + (store.get(FAL_STORE) ? " · saved on this device" : " · for this visit only") : "No key yet";
+  $("falKey").value = "";
+  $("falKey").placeholder = falKey ? "•••••••• (key set — paste to replace)" : "FAL key";
+}
+$("saveFal").addEventListener("click", () => {
+  const v = $("falKey").value.trim();
+  if (v) falKey = v;
+  if (!falKey) return;
+  if ($("rememberFal").checked) store.set(FAL_STORE, falKey); else store.del(FAL_STORE);
+  showFalState();
+});
+$("forgetFal").addEventListener("click", () => { falKey = ""; store.del(FAL_STORE); $("rememberFal").checked = false; showFalState(); });
+showFalState();
+
+// ---------- Hunyuan 3D on FAL (image → textured mesh), as image-blaster calls it ----------
+const HUNYUAN = "fal-ai/hunyuan3d-v3/image-to-3d";
+function findGlbUrl(v) {
+  if (typeof v === "string") return /^https?:\/\/\S+\.glb(\?|$)/i.test(v) ? v : null;
+  if (v && typeof v === "object") {
+    if (typeof v.url === "string" && (/\.glb(\?|$)/i.test(v.url) || /gltf-binary/.test(v.content_type || ""))) return v.url;
+    for (const x of Object.values(v)) { const u = findGlbUrl(x); if (u) return u; }
+  }
+  return null;
+}
+async function runHunyuan(pic, note) {
+  if (!falKey) { setLog("Add your FAL key in the side panel first (or switch “Model with” to Claude).", "error"); $("falKey").focus(); return false; }
+  const auth = { Authorization: `Key ${falKey}` };
+  goBtn.disabled = true;
+  try {
+    setLog("Sending the photo to Hunyuan 3D on FAL…");
+    const sub = await fetch(`https://queue.fal.run/${HUNYUAN}`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ input_image_url: pic.url, generate_type: "Normal", enable_pbr: true, face_count: 50000 }) });
+    const job = await sub.json().catch(() => ({}));
+    if (sub.status === 401 || sub.status === 403) throw new Error("FAL rejected that key. Check it in the side panel.");
+    if (!sub.ok || !job.request_id) throw new Error(`FAL didn't accept the job (${sub.status}${job.detail ? ": " + JSON.stringify(job.detail).slice(0, 160) : ""}).`);
+    const statusUrl = job.status_url || `https://queue.fal.run/${HUNYUAN}/requests/${job.request_id}/status`;
+    const resultUrl = job.response_url || `https://queue.fal.run/${HUNYUAN}/requests/${job.request_id}`;
+    const t0 = Date.now();
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 5000));
+      const st = await (await fetch(statusUrl, { headers: auth })).json().catch(() => ({}));
+      const secs = Math.round((Date.now() - t0) / 1000);
+      if (st.status === "COMPLETED") { if (st.error) throw new Error("Hunyuan 3D failed: " + st.error); break; }
+      setLog(st.status === "IN_QUEUE" ? `Waiting in FAL's queue${st.queue_position != null ? ` (position ${st.queue_position + 1})` : ""}… ${secs} s` : `Hunyuan 3D is building the mesh… ${secs} s (usually 1 to 3 minutes)`);
+      if (secs > 900) throw new Error("Hunyuan 3D took over 15 minutes. Try again later.");
+    }
+    const res = await (await fetch(resultUrl, { headers: auth })).json();
+    const url = findGlbUrl(res);
+    if (!url) throw new Error("FAL finished but returned no .glb file.");
+    setLog("Downloading the model…");
+    const bytes = await (await fetch(url)).arrayBuffer();
+    const title = note ? note.slice(0, 50) : "Model from photo";
+    await window.showModel(bytes.slice(0), title);
+    setCreateResult({ title, glb: new Uint8Array(bytes), meta: "Hunyuan 3D on FAL · about 50,000 faces · textured", saved: { hunyuan: true } });
+    setLog("Done. Drag to look around; Download saves the .glb.", "ok");
+    return true;
+  } catch (e) {
+    setLog(e.message === "Failed to fetch" ? "Couldn't reach FAL (network or browser blocked the request)." : e.message, "error");
+    return false;
+  } finally { goBtn.disabled = false; }
+}
+
 // ---------- Sculta engine + guide ----------
 let enginePromise = null, systemPromise = null;
 const engine = () => (enginePromise ??= loadSculta(new URL("./vendor/sculta/sculta.wasm", import.meta.url).href));
@@ -51,7 +118,9 @@ Title: <a short name for the model, 2-5 words>
 
 How to write the script:
 - Every visible part gets its own name (e.g. seat = ..., legs = ...) and a mat(...) with a fitting colour, so the scene exports with materials. Prefix throwaway helpers and cutters with _ so they stay out of the scene.
-- Aim for a recognisable, well-proportioned model with 3 to 15 named parts. Rest the model on z = 0.
+- Aim for a detailed, well-proportioned model that reads clearly from every side: usually 8 to 30 named parts, with the secondary details a real one has (trims, handles, rims, panels, bolts, windows, feet). Rest the model on z = 0.
+- Make it smooth, not blocky: give round primitives segs=48 to 64, bevel the visible edges of boxes (bevel(vertical, w, segs=3) or bevel(all, w, segs=2)), use revolve/loft/sweep/tube for curved and organic shapes, subsurf(2, crease=true) for soft forms, and end each curved part with | smooth(35).
+- Choose materials like a product render: real-world colours, metallic=0.8 to 1 with roughness 0.2 to 0.4 for metals, roughness 0.5 to 0.8 for wood, plastic and paint, glass with alpha or transmission.
 - Overlap parts joined with add() by about 0.02 instead of touching exactly; make cutters taller than what they cut.
 - Use only functions and arguments from the reference below. When I send back an engine error, reply with the whole corrected script in the same shape.
 
@@ -91,7 +160,7 @@ async function ask(client, onText) {
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     thinking: { type: "adaptive" },
-    output_config: { effort: "medium" },
+    output_config: { effort: "high" },
     system: [{ type: "text", text: await systemPrompt(), cache_control: { type: "ephemeral" } }],
     messages: convo,
   });
@@ -200,7 +269,7 @@ function setCreateResult({ title, meta, script = "", glb = null, getGlb = null, 
   $("resScript").textContent = script;
   $("resCopy").hidden = $("resDetails").hidden = !script;
   setEditing(!!script);
-  if (save && saved) saveCreation(title, saved);
+  if (save && saved) saveCreation(title, { ...saved, meta }, glb, getGlb);
 }
 window.setCreateResult = setCreateResult;
 window.cityProgress = (t, k) => setLog(t, k);
@@ -241,6 +310,12 @@ $("genForm").addEventListener("submit", (e) => {
   const t = promptEl.value.trim();
   const pics = window.attachments?.get() || [];
   if (window.attachments?.busy()) { setLog("Still reading your attachments. Send again in a moment."); return; }
+  if (pics.length && $("picEngine").value === "hunyuan") {
+    if (pics.length > 1) setLog("Hunyuan 3D uses one picture: sending the first one.");
+    const first = pics[0];
+    runHunyuan(first, t).then((ok) => { if (ok) clearBox(); });
+    return;
+  }
   if (pics.length) {
     lastPrompt = t;
     const content = [
@@ -284,12 +359,32 @@ $("resCopy").addEventListener("click", async (e) => {
 for (const b of document.querySelectorAll("[data-idea]")) b.addEventListener("click", () => { setEditing(false); promptEl.value = b.dataset.idea; grow(); promptEl.focus(); });
 
 // ---------- Saved creations (this browser only) ----------
+// The list (titles, scripts, settings) lives in localStorage; each finished 3D file
+// lives in IndexedDB, so reopening shows the saved model as it was, without building
+// it again or downloading map data again.
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("sculta-site", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("glb");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbDo(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => { const tx = db.transaction("glb", mode), req = fn(tx.objectStore("glb")); tx.oncomplete = () => res(req?.result); tx.onerror = () => rej(tx.error); });
+}
+const glbPut = (id, bytes) => idbDo("readwrite", (s) => s.put(bytes, String(id))).catch(() => {});
+const glbGet = (id) => idbDo("readonly", (s) => s.get(String(id))).catch(() => null);
+const glbDel = (id) => idbDo("readwrite", (s) => s.delete(String(id))).catch(() => {});
+
 function loadSaved() { try { return JSON.parse(store.get(SAVED_STORE) || "[]"); } catch { return []; } }
-function saveCreation(title, data) {
-  const list = loadSaved();
-  list.unshift({ id: Date.now(), title, ...data, at: new Date().toLocaleString() });
+async function saveCreation(title, data, glb, getGlb) {
+  const id = Date.now(), list = loadSaved();
+  list.unshift({ id, title, ...data, at: new Date().toLocaleString() });
+  for (const old of list.slice(24)) glbDel(old.id);
   store.set(SAVED_STORE, JSON.stringify(list.slice(0, 24)));
   renderSaved();
+  try { const bytes = glb || (getGlb && await getGlb()); if (bytes) await glbPut(id, bytes instanceof ArrayBuffer ? bytes : bytes.slice().buffer); } catch {}
 }
 function renderSaved() {
   const list = loadSaved(), box = $("saved");
@@ -298,17 +393,26 @@ function renderSaved() {
 }
 $("saved").addEventListener("click", async (e) => {
   const open = e.target.closest("[data-open]"), del = e.target.closest("[data-del]");
-  if (del) { store.set(SAVED_STORE, JSON.stringify(loadSaved().filter((c) => String(c.id) !== del.dataset.del))); renderSaved(); return; }
+  if (del) { glbDel(del.dataset.del); store.set(SAVED_STORE, JSON.stringify(loadSaved().filter((c) => String(c.id) !== del.dataset.del))); renderSaved(); return; }
   if (!open) return;
   const c = loadSaved().find((x) => String(x.id) === open.dataset.open);
   if (!c) return;
-  if (c.city) { setLog(`Rebuilding “${c.title}” from OpenStreetMap…`); window.buildCity({ ...c.city, save: false }); return; }
+  convo = [];
+  const stored = await glbGet(c.id);
+  if (stored) {
+    await window.showModel(stored.slice(0), c.title);
+    setCreateResult({ title: c.title, script: c.script || "", glb: new Uint8Array(stored), meta: c.meta || "Saved model", save: false });
+    setLog(`Reopened “${c.title}” from this browser.`, "ok");
+    return;
+  }
+  // Saved before files were kept: rebuild it once and keep the file this time.
+  if (c.city) { setLog(`“${c.title}” was saved without its 3D file, so it's downloaded again once…`); window.buildCity({ ...c.city, save: false }); return; }
   try {
     const out = build(await engine(), c.script);
-    convo = [];
     await window.showModel(out.glb.slice().buffer, c.title);
     setCreateResult({ title: c.title, script: c.script, glb: out.glb, meta: `${out.parts} part${out.parts > 1 ? "s" : ""} · built in your browser`, save: false });
+    glbPut(c.id, out.glb.slice().buffer);
     setLog(`Reopened “${c.title}”.`, "ok");
-  } catch (err) { setLog("Couldn't rebuild that design: " + err.message, "error"); }
+  } catch (err) { setLog("Couldn't reopen that design: " + err.message, "error"); }
 });
 renderSaved();
