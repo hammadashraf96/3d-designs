@@ -10,6 +10,7 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef2f5,#0b1622);--ink:light-dark(#0d1e2c,#eef4f8);--muted:light-dark(#506678,#9cb1c2);--panel:light-dark(#fff,#122434);--line:light-dark(#d2dde6,#21384c);--accent:#d2421f}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 a{color:inherit}
 .wrap{max-width:1240px;margin:0 auto;padding:0 max(5vw,16px)}
@@ -28,8 +29,9 @@ h1{font:600 clamp(34px,5vw,54px)/1.04 Fraunces,Georgia,serif;margin:0 0 14px;tex
 .stage{position:relative;height:clamp(340px,58vh,580px);border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 50% 28%,#35627f,#0c1d2c 78%);border:1px solid var(--line)}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .stage .label{position:absolute;left:16px;top:14px;color:#fff;font:600 18px Fraunces,Georgia,serif;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+.stage .label,.stage .attrib{pointer-events:none}
 .stage .hint{position:absolute;left:16px;bottom:12px;color:#d6e4ee;font-size:13px;pointer-events:none}
-.stage .status{position:absolute;inset:0;display:grid;place-items:center;color:#d6e4ee}
+.stage .status{position:absolute;inset:0;display:grid;place-items:center;color:#d6e4ee;pointer-events:none}
 .tools{position:absolute;right:12px;bottom:10px;display:flex;gap:8px}
 .tools .btn{min-height:40px;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff;backdrop-filter:blur(6px)}
 .tools .btn[aria-pressed=true]{background:#fff;color:#0c1d2c}
@@ -109,6 +111,7 @@ dialog#cityDialog::backdrop{background:rgba(5,12,20,.6)}
 .tool.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 .send{all:unset;box-sizing:border-box;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--accent);color:#fff;cursor:pointer}
 .send:disabled{opacity:.5;cursor:progress}
+.engine{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin-left:6px}.engine select{font:14px Inter,sans-serif;min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 6px}
 .check.small{font-size:13px;color:var(--muted);margin-left:6px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .attach-row{display:flex;gap:8px;flex-wrap:wrap}.attach-row:empty{display:none}
@@ -179,6 +182,12 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
             <button class="tool" id="mapOpen" type="button" title="Pick a place on the world map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="sr">Pick a place on the world map</span></button>
             <button class="tool" id="pasteBtn" type="button" title="Paste a picture from the clipboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/></svg><span class="sr">Paste a picture</span></button>
             <label class="check small"><input type="checkbox" id="livePreview" checked> Live preview</label>
+            <label class="engine" id="engineWrap" hidden>Model with
+              <select id="picEngine">
+                <option value="claude">Claude (shapes)</option>
+                <option value="hunyuan">Hunyuan 3D (realistic mesh)</option>
+              </select>
+            </label>
             <span class="spacer"></span>
             <button class="send" id="generate" type="submit" title="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="sr">Send</span></button>
           </div>
@@ -216,6 +225,13 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
           <label class="check"><input type="checkbox" id="rememberKey"> Remember on this device</label>
           <p class="fine"><span id="keyState"></span> · <button class="link" id="forgetKey" type="button">Forget key</button></p>
           <p class="fine">The key stays in your browser and is sent only to api.anthropic.com. This site has no server and never stores it. Map requests don't need it.</p>
+        </div>
+        <div class="panel">
+          <label for="falKey" class="lbl">FAL API key (optional)</label>
+          <p class="fine">For “Hunyuan 3D (realistic mesh)”: a detailed, textured model from a photo, made by Tencent's Hunyuan 3D on <a href="https://fal.ai/models/fal-ai/hunyuan3d-v3/image-to-3d">fal.ai</a>, the way <a href="https://github.com/neilsonnn/image-blaster">image-blaster</a> does it. FAL bills each model to this key.</p>
+          <div class="row"><input id="falKey" type="password" autocomplete="off" spellcheck="false" placeholder="FAL key"><button class="btn" id="saveFal" type="button">Use key</button></div>
+          <label class="check"><input type="checkbox" id="rememberFal"> Remember on this device</label>
+          <p class="fine"><span id="falState"></span> · <button class="link" id="forgetFal" type="button">Forget key</button></p>
         </div>
         <div class="panel" id="savedWrap" hidden>
           <span class="lbl">Your creations</span>
@@ -284,6 +300,7 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
 <script>
 {
 const MODELS = [
@@ -324,15 +341,19 @@ const stage = document.getElementById('stage'), status = document.getElementById
 const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.8;
+renderer.physicallyCorrectLights = false;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.prepend(renderer.domElement);
 const scene = new THREE.Scene();
+const studioEnv = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+scene.environment = studioEnv;
 const camera = new THREE.PerspectiveCamera(35, 1, 0.001, 1000);
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.autoRotate = true; controls.autoRotateSpeed = 0.8;
 controls.maxPolarAngle = Math.PI * 0.49;
-const hemi = new THREE.HemisphereLight(0xdceeff, 0x2a3440, 0.9);
-const sun = new THREE.DirectionalLight(0xfff3e0, 1.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+const hemi = new THREE.HemisphereLight(0xdceeff, 0x2a3440, 0.45);
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.6); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004;
 const glow = new THREE.PointLight(0xffc870, 0, 0);
 scene.add(hemi, sun, sun.target, glow);
 function resize(){ const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
@@ -347,7 +368,14 @@ function display(root, attribution = "", keepView = false){
     document.getElementById("attrib").textContent = attribution;
     if (current) { scene.remove(current); disposeTree(current); }
     current = root; emissive = [];
-    current.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.emissive && o.material.emissive.r > 0.3) emissive.push(o.material); } });
+    current.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      for (const m of [].concat(o.material)) {
+        if ('envMapIntensity' in m) m.envMapIntensity = 0.45;   // soft studio reflections, not washed out
+        if (m.emissive && m.emissive.r > 0.3) emissive.push(m);
+      }
+    });
     scene.add(current);
     const bb = new THREE.Box3().setFromObject(current), c = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length() / 2;
     const s = sun.shadow.camera; s.left = s.bottom = -r * 1.2; s.right = s.top = r * 1.2; s.near = 0.01; s.far = r * 8; s.updateProjectionMatrix();
@@ -386,7 +414,9 @@ window.showModel = (buffer, name) => new Promise((resolve, reject) => {
   loader.parse(buffer, '', g => { display(g.scene); stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'center'}); resolve(); }, reject);
 });
 function applyNight(){
-  hemi.intensity = night ? 0.16 : 0.9; sun.intensity = night ? 0.15 : 1.4; sun.color.set(night ? 0x8fa8ff : 0xfff3e0);
+  hemi.intensity = night ? 0.12 : 0.45; sun.intensity = night ? 0.15 : 1.6; sun.color.set(night ? 0x8fa8ff : 0xfff3e0);
+  scene.environment = night ? null : studioEnv;
+  sun.shadow.normalBias = fitR ? fitR * 0.002 : 0.02;
   glow.intensity = night && emissive.length ? 2.2 : 0;
   emissive.forEach(m => m.emissiveIntensity = night ? 4 : 1);
   stage.style.background = night ? 'radial-gradient(ellipse at 50% 28%,#16263b,#03080f 78%)' : '';
