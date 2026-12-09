@@ -1,0 +1,39 @@
+# Stylized lighthouse on a rocky islet (Z-up, metres)
+def stripe(z, h) = cone(0.62 - 0.12 * (z - 0.4) / 3.2 + 0.025, 0.62 - 0.12 * (z + h - 0.4) / 3.2 + 0.025, h, segs=48) | align_z0(z)
+
+water = cyl(3.2, 0.12, segs=64, z0=-0.12)
+  | mat("sea", color=(0.16, 0.42, 0.62), metallic=0.1, roughness=0.15)
+
+islet = revolve([(0, 0), (2.2, 0), (2.0, 0.18), (1.5, 0.35), (1.0, 0.42), (0, 0.42)], segs=9)
+  | add(sphere(0.45, segs=7, rings=4, at=(1.6, 0.7, 0.3)))
+  | add(sphere(0.35, segs=6, rings=4, at=(-1.5, -0.9, 0.25)))
+  | mat("granite", color=(0.45, 0.43, 0.40), roughness=0.9)
+
+tower = cone(0.62, 0.50, 3.2, segs=48) | align_z0(0.4)
+  | mat("whitewash", color=(0.95, 0.94, 0.90), roughness=0.6)
+
+stripes = [stripe(0.4 + 0.2 + i * 0.9, 0.45) for i in range(3)]
+  | mat("signal_red", color=(0.78, 0.12, 0.10), roughness=0.5)
+
+door = box(0.2, 0.3, 0.45, at=(0.55, 0, 0.62))
+  | mat("door_wood", color=(0.35, 0.22, 0.12), roughness=0.8)
+
+windows = [box(0.14, 0.14, 0.22, at=((0.6 - 0.12 * (1.0 + i * 0.9) / 3.2) * cos(2.1 * i + 2.0), (0.6 - 0.12 * (1.0 + i * 0.9) / 3.2) * sin(2.1 * i + 2.0), 1.4 + i * 0.9)) for i in range(3)]
+  | mat("window", color=(0.1, 0.12, 0.15), roughness=0.2)
+
+gallery = cyl(0.78, 0.1, segs=48, z0=3.6)
+  | mat("iron", color=(0.15, 0.16, 0.18), metallic=0.8, roughness=0.4)
+
+railing = torus(0.74, 0.025, segs=48) | move(0, 0, 3.95)
+  | add([cyl(0.02, 0.3, at=(0.74 * cos(2 * pi * i / 16), 0.74 * sin(2 * pi * i / 16), 3.82)) for i in range(16)])
+  | mat("iron_rail", color=(0.15, 0.16, 0.18), metallic=0.8, roughness=0.4)
+
+lantern = cyl(0.42, 0.6, segs=8, z0=3.7)
+  | mat("lamp_glass", color=(1.0, 0.85, 0.5), emissive=(1.0, 0.78, 0.4), emissive_strength=2.5, roughness=0.1)
+
+frames = [box(0.04, 0.04, 0.6, at=(0.42 * cos(2 * pi * i / 8 + pi / 8), 0.42 * sin(2 * pi * i / 8 + pi / 8), 4.0)) for i in range(8)]
+  | mat("frame", color=(0.15, 0.16, 0.18), metallic=0.8, roughness=0.4)
+
+roof = cone(0.55, 0.0, 0.5, segs=8) | align_z0(4.28)
+  | add(sphere(0.08, segs=12, at=(0, 0, 4.82)))
+  | mat("roof_red", color=(0.72, 0.10, 0.08), metallic=0.3, roughness=0.45)
