@@ -77,6 +77,11 @@ textarea:focus-visible,input:focus-visible,.chip:focus-visible,.link:focus-visib
 .link{all:unset;cursor:pointer;text-decoration:underline;color:var(--ink);font-size:13px}
 .saved{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .saved li{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.saved li span{font-size:13px;color:var(--muted)}.saved li .btn{min-height:38px;font-size:14px}
+dialog#camDialog{width:min(900px,96vw);max-height:96vh;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:16px;display:none;flex-direction:column;gap:10px}
+dialog#camDialog[open]{display:flex}dialog#camDialog::backdrop{background:rgba(5,12,20,.7)}
+#camView{width:100%;max-height:60vh;background:#000;border-radius:12px;object-fit:contain}
+.shots{display:flex;gap:6px;overflow-x:auto}.shots:empty{display:none}.shots img{height:64px;border-radius:6px;border:1px solid var(--line)}
+#camRec[aria-pressed=true]{background:#c0392b;border-color:#c0392b;color:#fff}
 dialog#cityDialog{width:min(1100px,96vw);max-height:94vh;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:16px;display:none;flex-direction:column;gap:10px}
 dialog#cityDialog[open]{display:flex}
 dialog#cityDialog::backdrop{background:rgba(5,12,20,.6)}
@@ -190,6 +195,7 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
         <div class="pick">
           <label class="btn file">Choose photos or a video<input id="vidFile" type="file" accept="image/*,video/*" multiple></label>
           <button class="btn" id="pasteBtn" type="button">Paste</button>
+          <button class="btn" id="camOpen" type="button">Use camera</button>
         </div>
         <div class="paste" id="pasteZone" contenteditable="true" spellcheck="false" role="textbox" aria-label="Paste area: click here, then press Control V or Command V to paste a picture, video or scan file">Or click here and press <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>⌘</kbd>+<kbd>V</kbd> on a Mac) to paste a picture, a video, or a .glb/.obj scan. Pasting anywhere on the page works too.</div>
         <div class="frames" id="vidFrames"></div>
@@ -200,7 +206,7 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
       </div>
       <div class="panel">
         <span class="lbl">Accurate scan on your computer</span>
-        <p class="fine">Real geometry from video needs photogrammetry (COLMAP and OpenMVS), which is too heavy for a browser. city3d-skill wraps it in a few commands. Choose photos or a video on the left to get the right ones.</p>
+        <p class="fine">Real geometry from video needs photogrammetry (COLMAP and OpenMVS), which is too heavy for a browser. city3d-skill wraps it in a few commands. Choose, paste or shoot photos or a video on the left to get the right ones.</p>
         <div class="code-head"><span class="fine">Commands</span><button class="btn" id="vidCopy" type="button">Copy commands</button></div>
         <pre id="vidCmds"></pre>
         <label class="btn file">Open a finished scan (.glb or .obj)<input id="scanFile" type="file" accept=".glb,.gltf,.obj"></label>
@@ -226,6 +232,23 @@ kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-b
 
   <footer>City maps use OpenStreetMap data, © OpenStreetMap contributors (ODbL), and code ported from <a href="https://github.com/ildargiv/city3d-skill">city3d-skill</a> (MIT, see vendor/city3d/LICENSE.txt). The Sculta engine in vendor/sculta is GPL-3.0 (see vendor/sculta/LICENSE.txt). Models built with <a href="https://github.com/wrong-nebula/sculta">Sculta</a> · Viewer by <a href="https://threejs.org">three.js</a></footer>
 </div>
+
+<dialog id="camDialog" aria-labelledby="camTitle">
+  <div class="dlg-head">
+    <h2 id="camTitle">Camera</h2>
+    <button class="btn" id="camClose" type="button">Close</button>
+  </div>
+  <video id="camView" playsinline muted autoplay></video>
+  <div class="dlg-foot">
+    <button class="btn primary" id="camShot" type="button" disabled>Take photo</button>
+    <button class="btn" id="camRec" type="button" aria-pressed="false" disabled>Record video</button>
+    <button class="btn" id="camFlip" type="button" hidden>Switch camera</button>
+    <button class="btn" id="camDone" type="button" disabled>Use photos</button>
+  </div>
+  <div class="shots" id="camShots"></div>
+  <p class="log" id="camStatus" role="status" aria-live="polite"></p>
+  <p class="fine">Nothing is uploaded until you press “Model it with Claude”. Videos stop after 30 seconds.</p>
+</dialog>
 
 <dialog id="cityDialog" aria-labelledby="cityTitle">
   <div class="dlg-head">
@@ -352,5 +375,6 @@ load('lighthouse');
 <script type="module" src="create.js"></script>
 <script type="module" src="city.js"></script>
 <script type="module" src="video.js"></script>
+<script type="module" src="camera.js"></script>
 </body>
 </html>

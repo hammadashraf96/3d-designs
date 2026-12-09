@@ -48,6 +48,9 @@ async function extract(file) {
   v.src = URL.createObjectURL(file);
   try {
     await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("This browser can't open that video. Try an MP4 (H.264).")); });
+    if (!isFinite(v.duration)) {
+      await new Promise((res) => { const t = setTimeout(res, 4000); v.ontimeupdate = () => { if (isFinite(v.duration)) { clearTimeout(t); v.ontimeupdate = null; res(); } }; v.currentTime = 1e9; });
+    }
     const dur = v.duration;
     if (!isFinite(dur) || dur <= 0) throw new Error("Couldn't read the video's length.");
     const probe = document.createElement("canvas");
@@ -136,6 +139,7 @@ function takeMedia(files) {
   if (video) { photoMode = false; extract(video); }
   else loadPhotos(files);
 }
+window.takeMedia = takeMedia;
 $("vidFile").addEventListener("change", (e) => { takeMedia(e.target.files); e.target.value = ""; });
 $("vidClaude").addEventListener("click", () => {
   const use = [...document.querySelectorAll("#vidFrames input:checked")].map((c) => frames[+c.dataset.i]).filter(Boolean);
