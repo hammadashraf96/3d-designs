@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it’s made | 3D Designs</title>
+<meta name="description" content="How a short Sculta script becomes a watertight 3D model.">
+<meta name="theme-color" content="#070b0d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23070b0d'/%3E%3Cpath d='M16 4l11 6v12l-11 6-11-6V10zM5 10l11 6 11-6M16 16v12' fill='none' stroke='%23bff25a' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/geologica.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="container">
+  <a class="brand" href="index.html">3D Designs</a>
+  <nav aria-label="Pages"><a href="create.html">Create</a><a href="gallery.html">Gallery</a><a href="how.html" aria-current="page">How it’s made</a></nav>
+  <a class="btn code" href="https://github.com/hammadashraf96/3d-designs">GitHub</a>
+</div></header>
+<main id="main" class="page container">
+  <h1 class="title">How it’s made</h1>
+  <p class="lead">No GPU or desktop modelling app needed. Sculta is a pure-Rust engine that also runs as WebAssembly under Node.</p>
+  <div class="how">
+    <div data-pick="Steps">
+      <div class="panel step" data-name="1. Write a script"><h2>Write a script</h2><p>Chain primitives and operations: <code>box(4, 2, 0.4) | bevel(vertical, 0.2) | cut(cyl(0.5, 1))</code>.</p></div>
+      <div class="panel step" data-name="2. Evaluate strictly"><h2>Evaluate strictly</h2><p><code>sculta eval --strict --scene</code> rejects any part that isn't a closed, manifold solid.</p></div>
+      <div class="panel step" data-name="3. Render and export"><h2>Render and export</h2><p>The same command writes a studio PNG and a glTF file. This site displays the glTF with three.js.</p></div>
+    </div>
+    <div class="figure-line" id="turntable"></div>
+  </div>
+  <p class="next"><a class="btn primary" href="create.html">Make your own with Claude</a> <a class="btn" href="https://github.com/wrong-nebula/sculta">Sculta on GitHub</a></p>
+</main>
+<footer><div class="container"><p>City maps use OpenStreetMap data, © OpenStreetMap contributors (ODbL), and code ported from <a href="https://github.com/ildargiv/city3d-skill">city3d-skill</a> (MIT, see vendor/city3d/LICENSE.txt). The Sculta engine in vendor/sculta is GPL-3.0 (see vendor/sculta/LICENSE.txt). Models built with <a href="https://github.com/wrong-nebula/sculta">Sculta</a>. Viewer by <a href="https://threejs.org">three.js</a>. Line drawing by <a href="https://github.com/lucasmarkes/hairline">Hairline</a>.</p><p><a href="https://hammadashraf96.github.io/">Hammad Ashraf</a></p></div></footer>
+<script src="pick.js?v=1"></script>
+<script type="module">
+  const el = document.getElementById("turntable");
+  try { (await import("./vendor/hairline-turntable.js")).turntable(el, { theme: "dark", label: "Blocks on a turntable. Drag or hover to turn it." }); }
+  catch { el.remove(); }
+</script>
+</body>
+</html>

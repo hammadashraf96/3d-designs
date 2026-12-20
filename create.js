@@ -66,7 +66,7 @@ function findGlbUrl(v) {
   return null;
 }
 async function runHunyuan(pic, note) {
-  if (!falKey) { setLog("Add your FAL key in the side panel first (or switch “Model with” to Claude).", "error"); $("falKey").focus(); return false; }
+  if (!falKey) { setLog("Add your FAL key below first (or switch “Model with” to Claude).", "error"); $("key-fal-tab").click(); $("falKey").focus(); return false; }
   const auth = { Authorization: `Key ${falKey}` };
   goBtn.disabled = true;
   try {
@@ -214,7 +214,7 @@ function schedulePreview(text, eng) {
 function resetPreview() { clearTimeout(live.timer); Object.assign(live, { text: "", last: "", timer: null, frames: 0, gen: live.gen + 1 }); }
 
 async function run(userText) {
-  if (!sessionKey) { setLog("Add your Anthropic API key first.", "error"); keyInput.focus(); return; }
+  if (!sessionKey) { setLog("Add your Anthropic API key first.", "error"); $("key-claude-tab").click(); keyInput.focus(); return; }
   const client = new Anthropic({ apiKey: sessionKey, dangerouslyAllowBrowser: true });
   goBtn.disabled = true;
   try {
@@ -292,7 +292,7 @@ async function pool(items, n, fn) {
   return out;
 }
 async function runDetailed(request) {
-  if (!sessionKey) { setLog("Add your Anthropic API key first.", "error"); keyInput.focus(); return; }
+  if (!sessionKey) { setLog("Add your Anthropic API key first.", "error"); $("key-claude-tab").click(); keyInput.focus(); return; }
   const client = new Anthropic({ apiKey: sessionKey, dangerouslyAllowBrowser: true });
   goBtn.disabled = true;
   try {
