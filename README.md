@@ -3,6 +3,7 @@
 A small gallery of 3D models built with [Sculta](https://github.com/wrong-nebula/sculta), plus a "Create with Claude" panel: describe an object, Claude writes a Sculta-Pipe script, and the Sculta WebAssembly engine builds it in your browser.
 
 - Live site: https://hammadashraf96.github.io/3d-designs/
+- `index.html`, `create.html`, `gallery.html`, `how.html`: one page per tab. `viewer.js` is the 3D viewer they share
 - `models/`: gallery scripts (`.sculta`), renders, and glTF exports
 - `create.js`: the generator (Anthropic SDK in the browser + Sculta WASM)
 - `city.js`: city maps. Ask for a map of a place, pick an area on a world map, and it is built in 3D from OpenStreetMap. Ported from [city3d-skill](https://github.com/ildargiv/city3d-skill) (MIT, `vendor/city3d/LICENSE.txt`). Map data © OpenStreetMap contributors (ODbL).
@@ -10,3 +11,7 @@ A small gallery of 3D models built with [Sculta](https://github.com/wrong-nebula
 - `vendor/sculta/`: Sculta's browser build, GPL-3.0 (see `vendor/sculta/LICENSE.txt`)
 
 The generator needs your own Anthropic API key. It is kept in your browser and sent only to api.anthropic.com; this repo and site hold no key.
+
+## Site design
+
+The pages use a theme adapted from Vantage in [Hallmark](https://github.com/Nutlope/hallmark) (MIT) and a token scale after [Astryx](https://github.com/meta/astryx) (MIT). The line drawing is [Hairline](https://github.com/lucasmarkes/hairline) (MIT, license in `vendor/`). `pick.js` turns a `data-pick` block into buttons that open one item at a time. Fonts are self-hosted (SIL Open Font License).

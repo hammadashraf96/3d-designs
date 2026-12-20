@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create | 3D Designs</title>
+<meta name="description" content="Describe an object or pick a place on the map, and build it in 3D in your browser.">
+<meta name="theme-color" content="#070b0d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23070b0d'/%3E%3Cpath d='M16 4l11 6v12l-11 6-11-6V10zM5 10l11 6 11-6M16 16v12' fill='none' stroke='%23bff25a' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/geologica.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="container">
+  <a class="brand" href="index.html">3D Designs</a>
+  <nav aria-label="Pages"><a href="create.html" aria-current="page">Create</a><a href="gallery.html">Gallery</a><a href="how.html">How it’s made</a></nav>
+  <a class="btn code" href="https://github.com/hammadashraf96/3d-designs">GitHub</a>
+</div></header>
+<main id="main" class="page container">
+  <section id="create">
+    <h1 class="title">Create</h1>
+    <p class="lead">Describe an object, add photos or a video of one, or ask for a map of a real place. Maps need no API key.</p>
+    <div class="create">
+      <div class="maincol">
+        <form id="genForm" class="composer" aria-label="Create">
+          <div class="editing" id="editing" hidden><span>Changing <b id="editingName"></b>. Your next message edits it.</span><button class="x" id="editingClear" type="button" aria-label="Start a new model instead">×</button></div>
+          <div class="attach-row" id="attachments" aria-label="Attachments"></div>
+          <textarea id="prompt" rows="3" aria-label="What should it make?" placeholder="What should it make? Describe it, paste or attach photos or a video, or ask for a map of a place…"></textarea>
+          <div class="toolbar">
+            <label class="tool file" title="Attach photos, a video, or a .glb/.obj scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sr">Attach photos, a video, or a scan</span><input id="attachFile" type="file" multiple accept="image/*,video/*,.glb,.gltf,.obj"></label>
+            <button class="tool" id="camOpen" type="button" title="Use the camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="sr">Use the camera</span></button>
+            <button class="tool" id="mapOpen" type="button" title="Pick a place on the world map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="sr">Pick a place on the world map</span></button>
+            <button class="tool" id="pasteBtn" type="button" title="Paste a picture from the clipboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V3h6v2"/></svg><span class="sr">Paste a picture</span></button>
+            <label class="check small"><input type="checkbox" id="livePreview" checked> Live preview</label>
+            <label class="check small" title="Claude plans the model, then writes each part in its own request: more detail, slower, and about one request per part"><input type="checkbox" id="detailed" checked> Part by part</label>
+            <label class="engine" id="engineWrap" hidden>Model with
+              <select id="picEngine">
+                <option value="claude">Claude (shapes)</option>
+                <option value="hunyuan">Hunyuan 3D (realistic mesh)</option>
+              </select>
+            </label>
+            <span class="spacer"></span>
+            <button class="send" id="generate" type="submit" title="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="sr">Send</span></button>
+          </div>
+          <div class="drop" aria-hidden="true">Drop photos, a video or a scan</div>
+        </form>
+        <div class="ideas">
+          <button type="button" class="chip" data-idea="A red fire hydrant">Fire hydrant</button>
+          <button type="button" class="chip" data-idea="A small wooden sailboat with a white sail">Sailboat</button>
+          <button type="button" class="chip" data-idea="A desk lamp with an adjustable arm and a round base">Desk lamp</button>
+          <button type="button" class="chip" data-idea="Map of the city centre of Prague">City map: Prague</button>
+          <button type="button" class="chip" data-idea="3D map of Manhattan, New York">City map: Manhattan</button>
+        </div>
+        <p class="log" id="genLog" role="status" aria-live="polite">Press Enter to send, Shift+Enter for a new line. Objects and pictures go to Claude Opus 5.5 on your API key. Your files stay on your device until you send, and up to 8 pictures go with a message.</p>
+        <div id="genResult" class="panel" hidden>
+          <h3 id="resTitle"></h3>
+          <p class="meta" id="resMeta"></p>
+          <div class="links">
+            <button class="btn" type="button" id="resDownload">Download .glb</button>
+            <button class="btn" type="button" id="resCopy">Copy script</button>
+          </div>
+          <details id="resDetails"><summary>Show script</summary><pre id="resScript"></pre></details>
+        </div>
+      </div>
+    <div class="stage" id="stage">
+      <div class="status" id="status">Loading model</div>
+      <div class="label" id="label"></div>
+      <div class="hint" id="hint">Drag to orbit, scroll to zoom</div>
+      <div class="attrib" id="attrib"></div>
+      <div class="tools">
+        <button class="btn" id="spin" aria-pressed="true">Spin</button>
+        <button class="btn" id="night" aria-pressed="false">Night</button>
+      </div>
+    </div>
+    </div>
+    <div class="side" data-pick="Keys, scans and saved models">
+      <div class="panel" id="key-claude" data-name="Your Anthropic key">
+          <label for="apiKey" class="lbl">Your Anthropic API key</label>
+          <div class="row"><input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"><button class="btn" id="saveKey" type="button">Use key</button></div>
+          <label class="check"><input type="checkbox" id="rememberKey"> Remember on this device</label>
+          <p class="fine"><span id="keyState"></span> <button class="link" id="forgetKey" type="button">Forget key</button></p>
+          <p class="fine">The key stays in your browser and is sent only to api.anthropic.com. This site has no server and never stores it. Map requests don't need it.</p>
+      </div>
+      <div class="panel" id="key-fal" data-name="Key for realistic meshes">
+          <label for="falKey" class="lbl">FAL API key (optional)</label>
+          <p class="fine">For “Hunyuan 3D (realistic mesh)”: a detailed, textured model from a photo, made by Tencent's Hunyuan 3D on <a href="https://fal.ai/models/fal-ai/hunyuan3d-v3/image-to-3d">fal.ai</a>, the way <a href="https://github.com/neilsonnn/image-blaster">image-blaster</a> does it. FAL bills each model to this key.</p>
+          <div class="row"><input id="falKey" type="password" autocomplete="off" spellcheck="false" placeholder="FAL key"><button class="btn" id="saveFal" type="button">Use key</button></div>
+          <label class="check"><input type="checkbox" id="rememberFal"> Remember on this device</label>
+          <p class="fine"><span id="falState"></span> <button class="link" id="forgetFal" type="button">Forget key</button></p>
+      </div>
+      <div class="panel" data-name="Your creations"><p>Models you make are kept here, in this browser only.</p><div id="savedWrap" hidden>
+          <span class="lbl">Your creations</span>
+          <ul class="saved" id="saved"></ul>
+          <p class="fine">Saved in this browser only.</p>
+      </div></div>
+      <div class="panel" id="scanPanel" data-name="Measured scans"><h2>Measured scan on your computer (photogrammetry)</h2>
+          <p class="fine">Claude's models from pictures are interpretations. For real measured geometry, photogrammetry (COLMAP and OpenMVS) runs on your own computer with city3d-skill. These commands fit what you last attached. Open the finished scan with the button below, or attach or paste it in the box.</p>
+          <div class="code-head"><span class="fine">Commands</span><button class="btn" id="vidCopy" type="button">Copy commands</button></div>
+          <pre id="vidCmds"></pre>
+          <label class="btn file">Open a finished scan (.glb or .obj)<input id="scanFile" type="file" accept=".glb,.gltf,.obj"></label>
+        </div>
+      <div class="panel" data-name="What this box can do"><p>One box for everything. Describe an object, attach, paste or shoot photos or a video of one, or ask for a map of a real place. Claude writes a Sculta script that the Sculta engine builds in your browser and shows in the viewer. A map request opens a world map instead, and the area is built from OpenStreetMap with no API key.</p></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="camDialog" aria-labelledby="camTitle">
+  <div class="dlg-head">
+    <h2 id="camTitle">Camera</h2>
+    <button class="btn" id="camClose" type="button">Close</button>
+  </div>
+  <video id="camView" playsinline muted autoplay></video>
+  <div class="dlg-foot">
+    <button class="btn primary" id="camShot" type="button" disabled>Take photo</button>
+    <button class="btn" id="camRec" type="button" aria-pressed="false" disabled>Record video</button>
+    <button class="btn" id="camFlip" type="button" hidden>Switch camera</button>
+    <button class="btn" id="camDone" type="button" disabled>Use photos</button>
+  </div>
+  <div class="shots" id="camShots"></div>
+  <p class="log" id="camStatus" role="status" aria-live="polite"></p>
+  <p class="fine">Nothing is uploaded until you press “Model it with Claude”. Videos stop after 30 seconds.</p>
+</dialog>
+
+<dialog id="cityDialog" aria-labelledby="cityTitle">
+  <div class="dlg-head">
+    <h2 id="cityTitle">Pick an area to build in 3D</h2>
+    <button class="btn" id="cityClose" type="button">Close</button>
+  </div>
+  <form id="citySearchForm" class="row">
+    <input id="citySearch" type="text" placeholder="Search a city, street or landmark" aria-label="Search a place">
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <div id="cityMap"></div>
+  <div class="dlg-foot">
+    <label class="range">Radius <input id="cityRadius" type="range" min="100" max="500" step="50" value="250"> <output id="cityRadiusOut">250 m</output></label>
+    <button class="btn primary" id="cityBuild" type="button" disabled>Build 3D city</button>
+    <button class="link" id="cityAsObject" type="button">Make it as an object instead</button>
+  </div>
+  <p class="log" id="cityStatus" role="status" aria-live="polite"></p>
+  <p class="fine">Map and buildings © OpenStreetMap contributors (ODbL). City building ported from city3d-skill (MIT).</p>
+</dialog>
+<footer><div class="container"><p>City maps use OpenStreetMap data, © OpenStreetMap contributors (ODbL), and code ported from <a href="https://github.com/ildargiv/city3d-skill">city3d-skill</a> (MIT, see vendor/city3d/LICENSE.txt). The Sculta engine in vendor/sculta is GPL-3.0 (see vendor/sculta/LICENSE.txt). Models built with <a href="https://github.com/wrong-nebula/sculta">Sculta</a>. Viewer by <a href="https://threejs.org">three.js</a>. Line drawing by <a href="https://github.com/lucasmarkes/hairline">Hairline</a>.</p><p><a href="https://hammadashraf96.github.io/">Hammad Ashraf</a></p></div></footer>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="viewer.js?v=1"></script>
+<script src="pick.js?v=1"></script>
+<script type="module" src="create.js"></script>
+<script type="module" src="city.js"></script>
+<script type="module" src="video.js"></script>
+<script type="module" src="camera.js"></script>
+</body>
+</html>
