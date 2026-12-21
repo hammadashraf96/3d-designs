@@ -30,11 +30,11 @@
   </div>
   <p class="next"><a class="btn primary" href="create.html">Make your own with Claude</a> <a class="btn" href="https://github.com/wrong-nebula/sculta">Sculta on GitHub</a></p>
 </main>
-<footer><div class="container"><p>City maps use OpenStreetMap data, © OpenStreetMap contributors (ODbL), and code ported from <a href="https://github.com/ildargiv/city3d-skill">city3d-skill</a> (MIT, see vendor/city3d/LICENSE.txt). The Sculta engine in vendor/sculta is GPL-3.0 (see vendor/sculta/LICENSE.txt). Models built with <a href="https://github.com/wrong-nebula/sculta">Sculta</a>. Viewer by <a href="https://threejs.org">three.js</a>. Line drawing by <a href="https://github.com/lucasmarkes/hairline">Hairline</a>.</p><p><a href="https://hammadashraf96.github.io/">Hammad Ashraf</a></p></div></footer>
+<footer><div class="container"><p>City maps use OpenStreetMap data, © OpenStreetMap contributors (ODbL), and code ported from <a href="https://github.com/ildargiv/city3d-skill">city3d-skill</a> (MIT, see vendor/city3d/LICENSE.txt). The Sculta engine in vendor/sculta is GPL-3.0 (see vendor/sculta/LICENSE.txt). Models built with <a href="https://github.com/wrong-nebula/sculta">Sculta</a>. Viewer by <a href="https://threejs.org">three.js</a>. Line drawings: our own, drawn on the <a href="https://github.com/lucasmarkes/hairline">Hairline</a> engine.</p><p><a href="https://hammadashraf96.github.io/">Hammad Ashraf</a></p></div></footer>
 <script src="pick.js?v=1"></script>
 <script type="module">
   const el = document.getElementById("turntable");
-  try { (await import("./vendor/hairline-turntable.js")).turntable(el, { theme: "dark", label: "Blocks on a turntable. Drag or hover to turn it." }); }
+  try { (await import("./vendor/drawings-how.js?v=1")).sculpt(el, { theme: "dark", label: "A block under a milling cutter beside a camera: the cutter shapes it, then the camera renders it." }); }
   catch { el.remove(); }
 </script>
 </body>
