@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="/3d-designs/" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not found: Nothing modelled here</title>
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#070b0d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23070b0d'/%3E%3Cpath d='M16 4l11 6v12l-11 6-11-6V10zM5 10l11 6 11-6M16 16v12' fill='none' stroke='%23bff25a' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/geologica.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // Links to the old one-page sections go to their own pages
+  const page = {"#create": "create.html", "#gallery": "gallery.html", "#how": "how.html"}[location.hash];
+  if (page) location.replace(page);
+</script>
+<link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="motion.css?v=1" />
+  <style>
+    .m404-in { padding-block: clamp(48px, 9vh, 120px); display: grid; gap: var(--space-md, 16px); }
+    .m404-code { font-family: var(--font-outlier, ui-monospace, monospace); color: var(--color-accent); letter-spacing: 0.1em; }
+    .m404-cv { width: 100%; height: clamp(180px, 32vh, 320px); border: 1px solid var(--color-rule); border-radius: var(--radius-card, 8px); background: var(--color-paper-2, transparent); touch-action: none; cursor: crosshair; margin-block: var(--space-md, 16px); }
+  </style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="container">
+  <a class="brand" href="index.html">3D Designs</a>
+  <nav aria-label="Pages"><a href="create.html">Create</a><a href="gallery.html">Gallery</a><a href="how.html">How it’s made</a></nav>
+  <a class="btn code" href="https://github.com/hammadashraf96/3d-designs">GitHub</a>
+</div></header>
+<main id="main" class="m404">
+    <section class="container m404-in">
+      <p class="m404-code">404</p>
+      <h1>Nothing modelled here</h1>
+      <p class="lead">This page was never printed. Turn the cube with the pointer, or head back.</p>
+      <canvas class="m404-cv" data-mode="cube" aria-label="A trace you can move with the pointer"></canvas>
+      <p><a class="btn btn--primary" href="index.html">Back to the start</a></p>
+    </section>
+  </main>
+<footer><div class="container"><p>City maps use OpenStreetMap data, © OpenStreetMap contributors (ODbL), and code ported from <a href="https://github.com/ildargiv/city3d-skill">city3d-skill</a> (MIT, see vendor/city3d/LICENSE.txt). The Sculta engine in vendor/sculta is GPL-3.0 (see vendor/sculta/LICENSE.txt). Models built with <a href="https://github.com/wrong-nebula/sculta">Sculta</a>. Viewer by <a href="https://threejs.org">three.js</a>. Line drawings: our own, drawn on the <a href="https://github.com/lucasmarkes/hairline">Hairline</a> engine.</p><p><a href="https://hammadashraf96.github.io/">Hammad Ashraf</a></p></div></footer>
+  <script src="motion.js?v=1" defer></script>
+  <script src="404.js?v=1" defer></script>
+</body>
+</html>
