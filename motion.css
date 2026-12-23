@@ -1,0 +1,50 @@
+/* Motion layer, shared by Hammad Ashraf's sites. Ideas after designspells.com (small delights), prompt-motion.com (kinetic type)
+   and motionsites.ai (scroll entrances); written here from scratch. Uses each site's own tokens. Nothing moves under reduced motion. */
+
+/* Page to page: the content slides the way the tabs go, the nav stays put and its marker glides to the new tab */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root) { animation: m-out 200ms var(--ease-in, ease-in) both; }
+  ::view-transition-new(root) { animation: m-in 380ms var(--ease-out, ease-out) both; }
+  html:active-view-transition-type(back)::view-transition-old(root) { animation-name: m-out-back; }
+  html:active-view-transition-type(back)::view-transition-new(root) { animation-name: m-in-back; }
+  ::view-transition-group(m-tab) { animation-duration: 420ms; animation-timing-function: var(--ease-out, ease-out); }
+}
+@keyframes m-out { to { opacity: 0; transform: translateX(-24px); } }
+@keyframes m-in { from { opacity: 0; transform: translateX(32px); } }
+@keyframes m-out-back { to { opacity: 0; transform: translateX(24px); } }
+@keyframes m-in-back { from { opacity: 0; transform: translateX(-32px); } }
+
+/* The marker under the current tab */
+.m-tab { position: absolute; left: 12%; right: 12%; bottom: 6px; height: 2px; border-radius: 2px; background: var(--color-accent, currentColor); view-transition-name: m-tab; pointer-events: none; }
+.m-tab-host { position: relative; }
+
+/* Kinetic headline: each word rises out of its own line */
+.m-w { display: inline-block; overflow: clip; overflow-clip-margin: 0.12em; vertical-align: bottom; padding-bottom: 0.06em; margin-bottom: -0.06em; }
+.m-w > span { display: inline-block; }
+.m-js .m-kin .m-w > span { transform: translateY(105%); }
+.m-js .m-kin.m-go .m-w > span { transform: none; transition: transform 720ms var(--ease-out, ease-out); transition-delay: calc(var(--i) * 55ms + 60ms); }
+
+/* Things come in as they scroll into view */
+.m-js .m-rv { opacity: 0; transform: translateY(14px); }
+.m-js .m-rv.m-on { opacity: 1; transform: none; transition: opacity 560ms var(--ease-out, ease-out), transform 560ms var(--ease-out, ease-out); transition-delay: var(--d, 0ms); }
+
+/* Buttons give a little under a press */
+:where(.btn, button, [role="button"]) { transition-property: background-color, color, border-color, transform; }
+:where(.btn, button, [role="button"]):active:not(:disabled) { transform: scale(0.97); transition-duration: var(--dur-micro, 120ms); }
+
+/* How far down the page you are */
+.m-bar { position: fixed; inset: 0 0 auto 0; height: 2px; background: var(--color-accent, currentColor); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); z-index: 1000; pointer-events: none; }
+
+/* Seasonal easter egg on the name in the corner: snow in December, a pumpkin at Halloween */
+.m-egg { position: relative; }
+.m-flake { position: absolute; top: 0; left: var(--x); font-size: var(--s); line-height: 1; color: var(--color-ink, currentColor); opacity: 0; pointer-events: none; animation: m-fall var(--t) linear var(--w) forwards; }
+@keyframes m-fall { 10% { opacity: 0.9; } to { opacity: 0; transform: translate(var(--dx), 46px) rotate(140deg); } }
+.m-pump { position: absolute; right: -1.1em; top: -0.4em; font-size: 0.9em; animation: m-pop 420ms var(--ease-out, ease-out) both; pointer-events: none; }
+@keyframes m-pop { from { opacity: 0; transform: translateY(6px) scale(0.6); } }
+
+/* "Copied" swaps in where the label was */
+.m-copied { animation: m-pop 300ms var(--ease-out, ease-out) both; }
+
+@media (prefers-reduced-motion: reduce) { .m-js .m-rv, .m-js .m-kin .m-w > span { opacity: 1 !important; transform: none !important; } .m-flake, .m-bar { display: none; } }
+@media print { .m-js .m-rv, .m-js .m-kin .m-w > span { opacity: 1 !important; transform: none !important; } .m-bar { display: none; } }
