@@ -1,47 +1,39 @@
-// Turns OpenStreetMap data into a model of a round piece of a city. Copyright © 2026 Hammad Ashraf. All rights reserved.
+// Turns what is on the map into a model of a round piece of a city. Copyright © 2026 Hammad Ashraf. All rights reserved.
 //
-// cityParts(elements, { lat, lon, radius }) returns { parts, counts }. elements are OpenStreetMap nodes, ways and
-// relations as its JSON gives them. Everything is in metres, x east, y north, z up, with the picked point at 0, 0.
+// cityParts(there, { lat, lon, radius, ground, measure }) returns { parts, counts, triangles }. `there` holds the lists that
+// places.js makes, `ground` is the shape of the land (ground.js) and `measure` gives building heights seen from space
+// (heights.js). Everything is in metres, x east, y north, z up, with the lowest ground in the circle at 0.
 import * as G from "./geometry.js";
+import { Ground, block, flatTriangles } from "./ground.js";
+import { inCircle } from "./places.js";
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const PAINT = {
-  ground: ["#d9d4c7", 0.95], sea: ["#4f93b8", 0.18], water: ["#4f93b8", 0.18], park: ["#9dbb7a", 0.95], wood: ["#7fa364", 0.95], sand: ["#e4d6ac", 0.95], paved: ["#cbc6ba", 0.9], pitch: ["#84ad6c", 0.9],
-  path: ["#ece6d8", 0.9], street: ["#8b8d91", 0.9], road: ["#73767b", 0.9], main: ["#5d6066", 0.9], lines: ["#f2efe6", 0.7], rail: ["#6b5a4e", 0.8],
-  roofs: ["#8d8a86", 0.85], tiles: ["#a5553f", 0.8], glass: ["#5b7486", 0.2], trunks: ["#6e5540", 0.95], leaves: ["#6b9450", 0.9], leaves_light: ["#86a95c", 0.9], needles: ["#4d7550", 0.9],
+  ground: ["#c8c1b1", 0.95], sea: ["#4f93b8", 0.18], water: ["#4f93b8", 0.18], green_cover: ["#bcc79c", 0.95], wood_cover: ["#a3b985", 0.95], snow: ["#f4f6f8", 0.8], park: ["#9dbb7a", 0.95], wood: ["#7fa364", 0.95], sand: ["#e4d6ac", 0.95], rock: ["#b3aca0", 0.95], paved: ["#cbc6ba", 0.9], pitch: ["#84ad6c", 0.9], pier: ["#b9aa94", 0.9],
+  path: ["#ece6d8", 0.9], street: ["#8b8d91", 0.9], road: ["#73767b", 0.9], main: ["#5d6066", 0.9], lines: ["#f2efe6", 0.7], rail: ["#6b5a4e", 0.8], pillars: ["#a9a69f", 0.9],
+  roofs: ["#8d8a86", 0.85], roofs_light: ["#a5a29b", 0.85], roofs_warm: ["#a3937f", 0.85], roofs_dark: ["#74726f", 0.85], tiles: ["#a5553f", 0.8], glass: ["#5b7486", 0.2], trunks: ["#6e5540", 0.95], leaves: ["#6b9450", 0.9], leaves_light: ["#86a95c", 0.9], needles: ["#4d7550", 0.9],
 };
 const WALLS = ["#e6dccb", "#d8c3a5", "#c9b8a8", "#cfd2d3", "#b9a08a", "#c98f72", "#e9e4da", "#a9b0b5"];
-const TOP = { sea: 0.08, park: 0.1, wood: 0.12, sand: 0.12, pitch: 0.16, paved: 0.14, water: 0.18, path: 0.24, street: 0.28, road: 0.32, main: 0.36 };   // so that nothing flickers against what lies under it
-const ROADS = {   // width in metres and which layer
-  motorway: [15, "main"], trunk: [13, "main"], primary: [12, "main"], secondary: [10, "main"], tertiary: [8.5, "road"], motorway_link: [6, "main"], trunk_link: [6, "main"], primary_link: [6, "main"], secondary_link: [6, "road"], tertiary_link: [5.5, "road"],
-  residential: [7, "street"], unclassified: [6.5, "street"], living_street: [6, "street"], road: [6, "street"], service: [3.6, "street"], busway: [6, "road"],
-  pedestrian: [5, "path"], track: [2.6, "path"], cycleway: [2.4, "path"], footway: [1.8, "path"], path: [1.6, "path"], steps: [2, "path"], bridleway: [2, "path"],
-};
+// How far each layer lies above the ground, so that nothing flickers against what is under it
+const TOP = { green_cover: 0.05, wood_cover: 0.08, snow: 0.5, park: 0.12, wood: 0.15, sand: 0.15, rock: 0.15, paved: 0.18, pitch: 0.21, sea: 0.1, water: 0.24, path: 0.29, street: 0.34, road: 0.39, main: 0.44, rail: 0.49, pier: 1.6 };
 const FLOOR = 3.2, BUDGET = 700000;                    // metres per floor; most triangles in one model
+const HOUSES = "house detached semidetached_house terrace bungalow cabin farm hut".split(" "), SHEDS = "garage garages shed carport kiosk roof service hut shelter".split(" ");
 
 const chance = (n) => { let x = Math.imul((n % 2147483647) ^ 0x9e3779b9, 0x45d9f3b); x ^= x >>> 16; x = Math.imul(x, 0x2c1b3c6d); return ((x ^ (x >>> 15)) >>> 0) / 4294967296; };
 const area = (r) => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 const middle = (r) => { let x = 0, y = 0, a = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length], c = p[0] * q[1] - q[0] * p[1]; a += c; x += (p[0] + q[0]) * c; y += (p[1] + q[1]) * c; }); return Math.abs(a) < 1e-9 ? r[0] : [x / (3 * a), y / (3 * a)]; };
 const inside = ([x, y], r) => { let hit = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) hit = !hit; return hit; };
 const lift = (faces, z) => G.transform(faces, [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, z]]);
-const metres = (v) => { const m = String(v ?? "").replace(",", ".").match(/(\d+(?:\.\d+)?)\s*(ft|'|feet)?/); return m ? m[1] * (m[2] ? 0.3048 : 1) : null; };
+// Colours on the map are often a plain "red" or "green": keep the hue, but as paint and stone look outdoors
+const NAMES = { black: "#3a3a3c", white: "#f0eee8", grey: "#9a9a98", gray: "#9a9a98", red: "#a5553f", brown: "#8a6a52", green: "#7f9a78", blue: "#6f8ca6", yellow: "#d8c078", beige: "#dccfb4", silver: "#b9bdc0", tan: "#cdb491", orange: "#cf8a5a" };
+const outdoors = (c) => { c = String(c || "").toLowerCase(); c = NAMES[c] || (/^#[0-9a-f]{3}$/.test(c) ? "#" + [...c.slice(1)].map((d) => d + d).join("") : c); if (!/^#[0-9a-f]{6}$/.test(c)) return null; const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), grey = (v[0] + v[1] + v[2]) / 3, wild = (Math.max(...v) - Math.min(...v)) / 255, keep = Math.min(1, 0.42 / (wild || 1)); return "#" + v.map((x) => Math.round(Math.max(38, Math.min(242, grey + (x - grey) * keep)) / 8) * 8).map((x) => Math.min(255, x).toString(16).padStart(2, "0")).join(""); };
+const attempt = (work) => { try { return work(); } catch { return null; } };       // one odd outline mustn't stop the city
 
-export function cityParts(elements, { lat, lon, radius }) {
-  const East = 111320 * Math.cos((lat * Math.PI) / 180), North = 110574;
-  const spots = new Map(), ways = new Map(), relations = [], trees = [];
-  for (const e of elements) if (e.type === "node") { spots.set(e.id, [(e.lon - lon) * East, (e.lat - lat) * North]); if (e.tags?.natural === "tree") trees.push(e); }
-  for (const e of elements) { if (e.type === "way") ways.set(e.id, { id: e.id, tags: e.tags || {}, ids: e.nodes || [] }); else if (e.type === "relation") relations.push(e); }
-  const line = (ids) => ids.map((i) => spots.get(i)).filter(Boolean);
-
-  const parts = new Map(), counts = { buildings: 0, roads: 0, trees: 0 }; let triangles = 0;
-  const put = (name, faces, paint) => {
-    if (!faces?.length) return;
-    let p = parts.get(name); if (!p) { const [c, rough] = paint || PAINT[name]; parts.set(name, (p = { name, points: [], tris: [], paint: { colour: hex(c), rough, metal: 0 }, smooth: 25 })); }
-    const m = G.toTriangles(faces), from = p.points.length;
-    for (const q of m.points) p.points.push(q); for (const t of m.tris) p.tris.push([t[0] + from, t[1] + from, t[2] + from]);
-    triangles += m.tris.length;
-  };
-  const attempt = (work) => { try { return work(); } catch { return null; } };       // one odd outline mustn't stop the city
+export function cityParts(there, { lat = 0, lon = 0, radius, ground = new Ground(radius), measure = null }) {
+  const parts = new Map(), counts = { buildings: 0, mapped: 0, measured: 0, guessed: 0, roads: 0, trees: 0, relief: 0 }; let triangles = 0;
+  const bin = (name, paint) => { let p = parts.get(name); if (!p) { const [c, rough] = paint || PAINT[name]; parts.set(name, (p = { name, points: [], tris: [], paint: { colour: hex(c), rough, metal: 0 }, smooth: 25 })); } return p; };
+  const add = (name, m, paint) => { if (!m.tris.length) return; const p = bin(name, paint), from = p.points.length; for (const q of m.points) p.points.push(q); for (const t of m.tris) p.tris.push([t[0] + from, t[1] + from, t[2] + from]); triangles += m.tris.length; };
+  const put = (name, faces, paint) => { if (faces?.length) add(name, G.toTriangles(faces), paint); };
 
   // ---------- The round edge ----------
   const rim = Array.from({ length: 96 }, (_, i) => [radius * Math.cos((i * Math.PI) / 48), radius * Math.sin((i * Math.PI) / 48)]);
@@ -54,105 +46,34 @@ export function cityParts(elements, { lat, lon, radius }) {
     }
     return out;
   }
-  // The stretches of a line inside the circle, each with its first and last point on the edge where it was cut
-  function trimLine(pts, r = radius) {
-    const out = []; let run = [];
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const a = pts[i], b = pts[i + 1], d = [b[0] - a[0], b[1] - a[1]], A = d[0] ** 2 + d[1] ** 2, B = a[0] * d[0] + a[1] * d[1], root = B * B - A * (a[0] ** 2 + a[1] ** 2 - r * r);
-      if (A < 1e-12) continue;
-      if (root <= 0) { run = []; continue; }
-      const s = Math.max(0, (-B - Math.sqrt(root)) / A), e = Math.min(1, (-B + Math.sqrt(root)) / A);
-      if (s >= e) { if (run.length > 1) out.push(run); run = []; continue; }
-      const at = (t) => (t === 0 ? a : t === 1 ? b : [a[0] + d[0] * t, a[1] + d[1] * t]);
-      if (!run.length || s > 0) { if (run.length > 1) out.push(run); run = [at(s)]; }
-      run.push(at(e)); if (e < 1) { out.push(run); run = []; }
-    }
-    if (run.length > 1) out.push(run);
-    return out;
+  const flat = (s) => attempt(() => { const o = trimArea(s.outer); return o.length < 3 || Math.abs(area(o)) < 2 ? [] : flatTriangles(o, s.holes.map(trimArea).filter((h) => h.length > 2 && Math.abs(area(h)) > 1)); }) || [];
+
+  // ---------- Land and water ----------
+  const wet = there.water.map((s) => ({ ...s, flat: flat(s) })).filter((s) => s.flat.length), sea = wet.filter((s) => s.kind === "sea");
+  for (const s of wet.filter((w) => w.kind === "river")) ground.level(s.flat, null);
+  for (const s of wet.filter((w) => w.kind === "lake")) { let low = Infinity; for (const t of s.flat) for (const p of t) low = Math.min(low, ground.at(p[0], p[1])); ground.level(s.flat, low); }
+  for (const s of sea) ground.level(s.flat, 0);
+  const [low, top] = ground.range(); ground.high.forEach((h, i) => (ground.high[i] = h - low)); counts.relief = top - low;
+  add("ground", ground.drape(rim.map((p, i) => [[0, 0], p, rim[(i + 1) % rim.length]]), 0, { floor: -Math.max(6, radius * 0.03) }));
+  for (const s of wet) add(s.kind === "sea" ? "sea" : "water", ground.drape(s.flat, s.kind === "sea" ? TOP.sea : TOP.water));
+  const inShape = (p, s) => inside(p, s.outer) && !s.holes.some((h) => inside(p, h)), green = [];
+  for (const s of there.areas) {
+    const f = flat(s); if (!f.length) continue;
+    add(s.kind, ground.drape(f, TOP[s.kind], { deep: s.kind === "pier" ? 2.2 : 0.5 }));
+    if (["park", "wood", "wood_cover"].includes(s.kind)) green.push(s);
   }
 
-  // ---------- Areas: closed ways, and relations put together from several ways ----------
-  function rings(lists) {
-    const open = lists.map((l) => l.slice()).filter((l) => l.length > 1), done = [];
-    while (open.length) {
-      let now = open.pop(), grew = true;
-      while (now[0] !== now.at(-1) && grew) {
-        grew = false;
-        for (let i = 0; i < open.length; i++) {
-          const o = open[i], tail = now.at(-1);
-          if (o[0] === tail || o.at(-1) === tail) { now = now.concat((o[0] === tail ? o : o.slice().reverse()).slice(1)); open.splice(i, 1); grew = true; break; }
-        }
-      }
-      if (now[0] === now.at(-1) && now.length > 3) done.push(line(now.slice(0, -1)));
-    }
-    return done.filter((r) => r.length > 2);
-  }
-  const shapes = [], used = new Set();                  // { id, tags, outer, holes }
-  for (const r of relations) {
-    if (!["multipolygon", "building"].includes(r.tags?.type)) continue;
-    const pick = (role) => (r.members || []).filter((m) => m.type === "way" && ways.has(m.ref) && (role === "inner" ? m.role === "inner" : !["inner", "part"].includes(m.role)));
-    const outer = pick("outer"), holes = rings(pick("inner").map((m) => ways.get(m.ref).ids)), tags = { ...(outer.length === 1 ? ways.get(outer[0].ref).tags : {}), ...r.tags };
-    for (const o of rings(outer.map((m) => ways.get(m.ref).ids))) shapes.push({ id: r.id, tags, outer: o, holes: holes.filter((h) => inside(h[0], o)) });
-    for (const m of outer) used.add(m.ref);
-  }
-  for (const w of ways.values()) if (w.ids.length > 3 && w.ids[0] === w.ids.at(-1) && !used.has(w.id)) { const o = line(w.ids.slice(0, -1)); if (o.length > 2) shapes.push({ id: w.id, tags: w.tags, outer: o, holes: [] }); }
-
-  const slab = (name, outer, holes = []) => attempt(() => {
-    const o = trimArea(outer); if (o.length < 3 || Math.abs(area(o)) < 2) return;
-    put(name, lift(G.extrude(o, TOP[name] + 0.5, { holes: holes.map(trimArea).filter((h) => h.length > 2 && Math.abs(area(h)) > 1) }), -0.5));
-  });
-  const groundKind = (t) => {
-    if (t.natural === "water" || t.waterway === "riverbank" || t.landuse === "basin" || t.landuse === "reservoir" || t.leisure === "swimming_pool") return "water";
-    if (t.landuse === "forest" || t.natural === "wood") return "wood";
-    if (["pitch", "track"].includes(t.leisure)) return "pitch";
-    if (["park", "garden", "golf_course", "playground"].includes(t.leisure) || ["grass", "meadow", "village_green", "recreation_ground", "cemetery", "orchard", "allotments"].includes(t.landuse) || ["grassland", "scrub", "heath"].includes(t.natural)) return "park";
-    if (["beach", "sand"].includes(t.natural)) return "sand";
-    if (t.place === "square" || t.amenity === "parking" || (t.area === "yes" && t.highway)) return "paved";
-    return null;
-  };
-
-  // ---------- Ground and sea ----------
-  put("ground", lift(G.extrude(rim, 6), -6));
-  const shore = [];
-  { // Coastlines have land on their left and sea on their right, so follow each one, then go round the edge clockwise to the next
-    const lists = [...ways.values()].filter((w) => w.tags.natural === "coastline").map((w) => w.ids.slice());
-    for (let i = 0; i < lists.length; i++) for (let j = 0; j < lists.length; j++) if (i !== j && lists[i] && lists[j] && lists[i].at(-1) === lists[j][0] && lists[i][0] !== lists[i].at(-1)) { lists[i] = lists[i].concat(lists[j].slice(1)); lists[j] = null; j = -1; }
-    const cuts = [], islands = [];
-    for (const l of lists.filter(Boolean)) { const p = line(l); if (l[0] === l.at(-1) && p.every((q) => Math.hypot(...q) < radius)) islands.push(p.slice(0, -1)); else cuts.push(...trimLine(p)); }
-    const open = cuts.filter((c) => [c[0], c.at(-1)].every((p) => Math.abs(Math.hypot(...p) - radius) < 0.01)), turn = (p) => Math.atan2(p[1], p[0]), back = (a, b) => (a - b + 4 * Math.PI) % (2 * Math.PI);
-    const left = new Set(open);
-    while (left.size) {
-      const first = left.values().next().value, ring = []; let c = first;
-      do {
-        left.delete(c); ring.push(...c);
-        const from = turn(c.at(-1)), next = open.reduce((best, o) => (back(from, turn(o[0])) < back(from, turn(best[0])) ? o : best), first), sweep = back(from, turn(next[0])), n = Math.floor(sweep / 0.07);
-        for (let i = 1; i <= n; i++) ring.push([radius * Math.cos(from - (sweep * i) / (n + 1)), radius * Math.sin(from - (sweep * i) / (n + 1))]);
-        c = next;
-      } while (c !== first && left.has(c));
-      shore.push({ outer: ring, holes: islands.filter((h) => inside(h[0], ring)) });
-    }
-    if (!open.length && islands.length) shore.push({ outer: rim, holes: islands });
-    for (const s of shore) attempt(() => put("sea", lift(G.extrude(s.outer, TOP.sea + 0.5, { holes: s.holes }), -0.5)));
-  }
-  const atSea = (p) => shore.some((s) => inside(p, s.outer) && !s.holes.some((h) => inside(p, h)));
-  const green = [], wet = [];
-  for (const s of shapes) {
-    if (s.tags.building || s.tags["building:part"]) continue;
-    const kind = groundKind(s.tags); if (!kind) continue;
-    slab(kind, s.outer, s.holes);
-    if (kind === "park" || kind === "wood") green.push({ ...s, kind }); if (kind === "water") wet.push(s);
-  }
-
-  // ---------- Roads, rails and rivers: flat strips with neat corners ----------
-  function strip(pts, width, z, deep = 0.5) {
+  // ---------- Roads, rails and rivers ----------
+  // Flat strips with neat corners. On land they are laid over the ground; on a bridge they keep their own height.
+  function strip(pts, width, deep) {      // pts are [x, y, z]
     const p = pts.filter((q, i) => !i || Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) > 0.05); if (p.length < 2) return [];
     const way = p.slice(1).map((q, i) => { const d = Math.hypot(q[0] - p[i][0], q[1] - p[i][1]); return [(q[0] - p[i][0]) / d, (q[1] - p[i][1]) / d]; }), L = [], R = [], h = width / 2;
     p.forEach((q, i) => {
       const a = way[Math.max(0, i - 1)], b = way[Math.min(way.length - 1, i)]; let n = [-(a[1] + b[1]), a[0] + b[0]]; const l = Math.hypot(...n);
       n = l < 0.3 ? [-b[1], b[0]] : [n[0] / l, n[1] / l]; const k = h / Math.max(0.5, Math.abs(-b[1] * n[0] + b[0] * n[1]));
-      L.push([q[0] + n[0] * k, q[1] + n[1] * k]); R.push([q[0] - n[0] * k, q[1] - n[1] * k]);
+      L.push([q[0] + n[0] * k, q[1] + n[1] * k, q[2]]); R.push([q[0] - n[0] * k, q[1] - n[1] * k, q[2]]);
     });
-    const faces = [], up = (q) => [q[0], q[1], z], low = (q) => [q[0], q[1], z - deep], last = p.length - 1;
+    const faces = [], up = (q) => q, low = (q) => [q[0], q[1], q[2] - deep], last = p.length - 1;
     for (let i = 0; i < last; i++) {
       const [a, b, c, d] = [R[i], R[i + 1], L[i + 1], L[i]];
       faces.push([up(a), up(b), up(c)], [up(a), up(c), up(d)], [low(c), low(b), low(a)], [low(d), low(c), low(a)], [low(a), low(b), up(b), up(a)], [low(c), low(d), up(d), up(c)]);
@@ -160,30 +81,43 @@ export function cityParts(elements, { lat, lon, radius }) {
     faces.push([low(L[0]), low(R[0]), up(R[0]), up(L[0])], [low(R[last]), low(L[last]), up(L[last]), up(R[last])]);
     return faces;
   }
-  const disc = (p, r, z) => G.transform(G.cylinder(r, 0.5, { sides: 14 }), [[1, 0, 0, p[0]], [0, 1, 0, p[1]], [0, 0, 1, z - 0.5]]);
-  for (const w of ways.values()) {
-    const t = w.tags; if (["yes", "building_passage"].includes(t.tunnel) || t.location === "underground" || Number(t.layer) < 0 || t.indoor === "yes") continue;
-    const road = ROADS[t.highway], rail = ["rail", "light_rail", "tram", "narrow_gauge"].includes(t.railway), river = { river: 12, canal: 9, stream: 2.5 }[t.waterway];
-    if (!road && !rail && !river) continue;
-    if (road && t.area === "yes") continue;
-    if (river && wet.length && t.waterway !== "stream" && !t.width) continue;             // the river's own shape is on the map already
-    const pts = line(w.ids); if (pts.length < 2) continue;
-    const kind = road ? road[1] : rail ? "rail" : "water", lanes = +t.lanes || 0;
-    const width = Math.min(60, (road || river) && metres(t.width) ? metres(t.width) : road ? (lanes > 2 && kind !== "path" ? Math.max(road[0], lanes * 3.1) : road[0]) : rail ? 1.9 : river);
-    let drawn = false;
-    for (const run of trimLine(pts, radius - width / 2 - 0.3)) attempt(() => {
-      const z = TOP[kind] ?? 0.42;
-      put(kind, strip(run, width, z)); drawn = true;
-      if (road) { put(kind, disc(run[0], width / 2 - 0.02, z - 0.004)); put(kind, disc(run.at(-1), width / 2 - 0.02, z - 0.004)); }
-      if (kind === "main") {  // a broken line down the middle
-        let left = 4; for (let i = 0; i + 1 < run.length; i++) { const [a, b] = [run[i], run[i + 1]], d = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (s) => [a[0] + ((b[0] - a[0]) * s) / d, a[1] + ((b[1] - a[1]) * s) / d]; let s = left; for (; s + 3 < d; s += 9) put("lines", strip([at(s), at(s + 3)], 0.28, z + 0.05, 0.1)); left = Math.max(0, s - d); }
+  const laid = (pts, width) => { const s = []; for (const f of strip(pts.map((p) => [p[0], p[1], 0]), width, 1)) if (f.length === 3 && f.every((p) => p[2] === 0) && area(f) > 1e-6) s.push(f); return s; };
+  const round = (p, r) => { const c = Array.from({ length: 14 }, (_, i) => [p[0] + r * Math.cos((i * Math.PI) / 7), p[1] + r * Math.sin((i * Math.PI) / 7)]); return c.slice(2).map((q, i) => [c[0], c[i + 1], q]); };
+  const dashes = (run) => { const out = []; let left = 4; for (let i = 0; i + 1 < run.length; i++) { const a = run[i], b = run[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (s) => a.map((v, k) => v + ((b[k] - v) * s) / d); let s = left; for (; s + 3 < d; s += 9) out.push([at(s), at(s + 3)]); left = Math.max(0, s - d); } return out; };
+  const bridges = there.lines.filter((l) => l.bridge && !l.river);
+  { // How high each bridge is where bridges meet each other and the ground: never steeper than a road can climb
+    const ends = [], find = (p) => { let n = ends.find((e) => Math.hypot(e.p[0] - p[0], e.p[1] - p[1]) < 1.2); if (!n) ends.push((n = { p, runs: [], land: false })); return n; };
+    for (const b of bridges) { b.long = b.pts.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - b.pts[i][0], q[1] - b.pts[i][1]), 0); b.a = find(b.pts[0]); b.b = find(b.pts.at(-1)); b.a.runs.push(b); b.b.runs.push(b); b.a.cut ||= b.cutStart; b.b.cut ||= b.cutEnd; }
+    if (ends.length) for (const l of there.lines) if (!l.bridge && !l.river) for (const p of [l.pts[0], l.pts.at(-1)]) for (const e of ends) if (Math.abs(e.p[0] - p[0]) < 1.2 && Math.abs(e.p[1] - p[1]) < 1.2) e.land = true;
+    for (const e of ends) { if (e.runs.length === 1 && !e.cut) e.land = true; e.z = ground.at(...e.p); e.far = e.land ? 0 : 1e4; }
+    for (let k = 0; k < 60; k++) for (const e of ends) if (!e.land) { let sum = 0, all = 0; for (const r of e.runs) { const o = r.a === e ? r.b : r.a, w = 1 / Math.max(1, r.long); sum += o.z * w; all += w; e.far = Math.min(e.far, o.far + r.long); } if (all) e.z = sum / all; }
+  }
+  const solid = [];                                    // where a pillar mustn't stand
+  for (const l of there.lines) if (!l.bridge && l.kind !== "path") for (let i = 0; i + 1 < l.pts.length; i++) solid.push([l.pts[i], l.pts[i + 1], l.width / 2 + 1]);
+  const blocked = (p) => solid.some(([a, b, w]) => { const d = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1))); return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t) < w; });
+  for (const l of there.lines) {
+    if (l.river && !l.small && wet.some((w) => w.kind === "river")) continue;             // the river's own shape is on the map already
+    let drawn = false; const { kind, width } = l; let pts = l.pts;
+    if (l.bridge && !l.river) {                        // points every few metres, each with its height
+      const out = []; let s = 0, under = 0;
+      const height = (p, s) => { const base = l.a.z + ((l.b.z - l.a.z) * s) / (l.long || 1), climb = Math.min((l.foot ? 4.2 : 5.5) * Math.min(4, l.level), (l.foot ? 0.3 : 0.06) * Math.min(l.a.far + s, l.b.far + l.long - s)), land = ground.at(p[0], p[1]); return Math.max(base, Math.min(base + climb, land + climb), land); };
+      for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(d / 7)); for (let k = i ? 1 : 0; k <= n; k++) { const p = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]; out.push([...p, height(p, s + (d * k) / n) + TOP[kind]]); } s += d; }
+      pts = out;
+      if (width > 4 || kind === "rail") for (const p of pts) { if (++under % 4) continue; const h = p[2] - ground.at(p[0], p[1]); if (h > 3.2 && Math.hypot(p[0], p[1]) < radius - width && !blocked(p)) put("pillars", G.transform(G.cylinder(Math.min(1.4, 0.5 + width / 14), h + 0.2, { sides: 10 }), [[1, 0, 0, p[0]], [0, 1, 0, p[1]], [0, 0, 1, p[2] - h - 0.6]])); }
+    }
+    for (const run of inCircle(pts, radius - width / 2 - 0.3)) attempt(() => {
+      if (l.bridge && !l.river) { put(kind, strip(run, width, 0.8)); if (kind === "main") for (const d of dashes(run)) put("lines", strip(d.map((p) => [p[0], p[1], p[2] + 0.05]), 0.28, 0.1)); }
+      else {
+        const f = laid(run, width); if (kind !== "rail" && kind !== "water") f.push(...round(run[0], width / 2 - 0.02), ...round(run.at(-1), width / 2 - 0.02));
+        add(kind, ground.drape(f, TOP[kind])); if (kind === "main") add("lines", ground.drape(dashes(run).flatMap((d) => laid(d, 0.28)), TOP.main + 0.05, { deep: 0.1 }));
       }
+      drawn = true;
     });
-    if (drawn && road) counts.roads++;
+    if (drawn && !l.river && kind !== "rail") counts.roads++;
   }
 
   // ---------- Buildings ----------
-  const wallPaint = (s) => { const c = String(s.tags["building:colour"] || "").toLowerCase(); return /^#[0-9a-f]{6}$/.test(c) ? c : WALLS[Math.floor(chance(s.id) * WALLS.length)]; };
+  const wallPaint = (s) => outdoors(s.wall) || WALLS[Math.floor(chance(s.id) * WALLS.length)];
   const spread = (ring, by) => { const r = area(ring) < 0 ? ring.slice().reverse() : ring, n = r.length; return r.map((p, i) => { const a = r[(i + n - 1) % n], b = r[(i + 1) % n], u = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, v = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1, m = [(p[1] - a[1]) / u + (b[1] - p[1]) / v, -(p[0] - a[0]) / u - (b[0] - p[0]) / v], k = Math.max(0.5, (m[0] ** 2 + m[1] ** 2) / 2); return [p[0] + (m[0] / k) * by, p[1] + (m[1] / k) * by]; }); };
   const outward = (faces) => (G.volume(faces) < 0 ? faces.map((f) => f.slice().reverse()) : faces);
   // Corners only: points on a straight wall don't count
@@ -200,49 +134,72 @@ export function cityParts(elements, { lat, lon, radius }) {
     }
     return outward([...G.extrude(ring, 0.05).map((f) => f.map((p) => [p[0], p[1], p[2] + z - 0.05])).filter((f) => !f.every((p) => p[2] > z - 0.01)), ...base.map((p, i) => [p, base[(i + 1) % base.length], peak])].map((f) => f));
   }
-  const near = (s) => { const c = middle(s.outer); return Math.hypot(...c) < radius - 2 && s.outer.every((p) => Math.hypot(...p) < radius * 1.0 + 0) ? c : null; };
-  const pieces = shapes.filter((s) => s.tags["building:part"] && s.tags["building:part"] !== "no" && near(s));
-  const whole = shapes.filter((s) => s.tags.building && s.tags.building !== "no" && !["underground"].includes(s.tags.location) && near(s));
+  const over = new Set(); for (const s of there.buildings) if (s.outer.some((p) => Math.hypot(p[0], p[1]) >= radius)) over.add(s.parent || s.name);
+  const fits = there.buildings.filter((s) => s.outer.length > 2 && !over.has(s.parent || s.name) && s.outer.every((p) => Math.hypot(p[0], p[1]) < radius)).map((s) => ({ ...s, size: Math.abs(area(s.outer)), mid: middle(s.outer) })).filter((s) => s.size > 4);
+  const pieces = fits.filter((s) => s.part), whole = fits.filter((s) => !s.part);
   // Where a building is drawn in pieces, use the pieces and leave its plain outline out
-  const plain = whole.filter((b) => { let covered = 0; for (const p of pieces) if (inside(middle(p.outer), b.outer)) covered += Math.abs(area(p.outer)); return covered < 0.5 * Math.abs(area(b.outer)); });
-  const all = [...plain, ...pieces].sort((a, b) => Math.hypot(...middle(a.outer)) - Math.hypot(...middle(b.outer)));
+  for (const b of whole) { let covered = 0; for (const p of pieces) if (p.parent ? p.parent === b.name : Math.hypot(p.mid[0] - b.mid[0], p.mid[1] - b.mid[1]) < 400 && inside(p.mid, b.outer)) { covered += p.size; p.of = b; } b.inPieces = covered >= 0.5 * b.size; }
+  const seat = (s) => { if (s.of) return seat(s.of); if (!s.seat) { let lo = Infinity, sum = 0; for (const p of s.outer) { const h = ground.at(p[0], p[1]); lo = Math.min(lo, h); sum += h; } s.seat = { lo: lo - 0.6, at: sum / s.outer.length }; } return s.seat; };
+
+  // Heights: from the map if it has them, then measured from space, then worked out from the size and the neighbours
+  const crowd = new Map(), square = (p) => `${Math.round(p[0] / 60)},${Math.round(p[1] / 60)}`; for (const s of whole) crowd.set(square(s.mid), (crowd.get(square(s.mid)) || 0) + s.size);
+  const flatRoofs = lat > 5 && lat < 38 && lon > -18 && lon < 80;                           // from Morocco to India houses have flat roofs
+  function seen(s) {                                     // most of the roof, leaving out the lower dots along its edge
+    if (!measure) return null; const x = s.outer.map((p) => p[0]), y = s.outer.map((p) => p[1]), a = Math.min(...x), b = Math.max(...x), c = Math.min(...y), d = Math.max(...y), gap = Math.max(1.5, Math.sqrt(s.size) / 12), found = []; let all = 0;
+    for (let u = a + gap / 2; u < b; u += gap) for (let v = c + gap / 2; v < d; v += gap) if (inside([u, v], s.outer)) { const h = measure(u, v); if (h === null) continue; all++; if (h > 1.5) found.push(h); }
+    return found.length < 1 || found.length < all * 0.25 ? null : Math.max(3, found.sort((p, q) => p - q)[Math.floor(found.length * 0.8)]);
+  }
+  function guess(s) {
+    if (SHEDS.includes(s.use)) return 3; if (HOUSES.includes(s.use)) return 6.2; if (/church|cathedral|mosque|temple/.test(s.use)) return 14;
+    const dense = Math.min(1, (crowd.get(square(s.mid)) || 0) / 3600), luck = chance(s.id + 7), floors = s.size < 45 ? 1 : s.size < 120 ? 1 + luck * 1.6 + dense : s.size < 1500 ? 2 + luck * 2 + dense * 3 : 2 + luck * 2 + dense * 1.5;
+    return Math.round(floors) * FLOOR + 1;
+  }
+  const raise = (name, s, by, from, to, paint) => {   // an outline made into a block, a little wider if asked
+    const outer = by ? spread(s.outer, by) : s.outer, faces = s.cut ? null : attempt(() => G.toTriangles(lift(G.extrude(outer, to - from, { holes: s.holes }), from)));
+    add(name, faces && !G.openEdges(faces) ? faces : block(flatTriangles(outer, s.holes), from, to), paint);
+  };
+  const windows = [];
+  const all = [...whole.filter((b) => !b.inPieces), ...pieces].sort((a, b) => Math.hypot(...a.mid) - Math.hypot(...b.mid));
   for (const s of all) attempt(() => {
-    const t = s.tags, size = Math.abs(area(s.outer)); if (size < 4) return;
-    const small = ["house", "detached", "semidetached_house", "terrace", "bungalow", "cabin", "farm", "hut"].includes(t.building), shed = ["garage", "garages", "shed", "carport", "kiosk", "roof", "service"].includes(t.building);
-    const floors = +t["building:levels"] || 0, guess = shed ? 3 : small ? 6.2 : t.building === "church" || t.building === "cathedral" ? 16 : size < 90 ? 6 : 8 + Math.floor(chance(s.id + 7) * 3) * FLOOR + Math.min(8, size / 400);
-    const ring = corners(s.outer); let shape = t["roof:shape"] || (small && ring.length === 4 && !s.holes.length ? "gabled" : "flat");
+    const small = HOUSES.includes(s.use), shed = SHEDS.includes(s.use), ring = corners(s.outer); let shape = s.roof || (small && !flatRoofs && ring.length === 4 && !s.holes.length ? "gabled" : "flat");
     if (!["gabled", "hipped", "pyramidal", "dome", "onion", "cone"].includes(shape) || s.holes.length || ring.length < 3) shape = "flat";
     if (["gabled", "hipped"].includes(shape) && ring.length !== 4) shape = shape === "hipped" && ring.length < 9 ? "pyramidal" : "flat";
-    const across = Math.min(...ring.map((p, i) => Math.hypot(p[0] - ring[(i + 1) % ring.length][0], p[1] - ring[(i + 1) % ring.length][1]))), rise = shape === "flat" ? 0 : metres(t["roof:height"]) ?? Math.min(9, Math.max(1.4, (shape === "dome" ? 0.5 : 0.36) * (ring.length === 4 ? across : Math.sqrt(size))));
-    const total = Math.min(900, metres(t.height) ?? metres(t["building:height"]) ?? (floors ? floors * FLOOR + 1 + (rise ? rise : 0) : guess + rise)), from = metres(t.min_height) ?? (+t["building:min_level"] || 0) * FLOOR, walls = Math.max(1, total - rise - from);
-    if (triangles > BUDGET) return;
-    const colour = wallPaint(s), name = "walls_" + (WALLS.indexOf(colour) >= 0 ? WALLS.indexOf(colour) + 1 : colour.slice(1)), slabHigh = rise ? 0 : 0.35;
-    put(name, lift(G.extrude(s.outer, walls - slabHigh + 0.01, { holes: s.holes }), from), [colour, 0.85]);
-    if (rise) put(["dome", "onion"].includes(shape) ? "roofs" : "tiles", roof(shape, spread(ring, shape === "dome" ? 0 : 0.25), from + walls, rise));
-    else put("roofs", lift(G.extrude(spread(s.outer, 0.12), slabHigh, { holes: s.holes }), from + walls - slabHigh));
-    // Rows of windows, one for each floor
-    if (!shed && walls > 5 && ring.length < 40 && triangles < BUDGET * 0.7) { const band = spread(s.outer, 0.05), rows = Math.min(90, Math.floor((walls - 1) / FLOOR)); for (let i = 0; i < rows; i++) put("glass", lift(G.extrude(band, 1.35, { holes: s.holes }), from + i * FLOOR + 1.15)); }
-    if (!t["building:part"]) counts.buildings++;
+    const across = Math.min(...ring.map((p, i) => Math.hypot(p[0] - ring[(i + 1) % ring.length][0], p[1] - ring[(i + 1) % ring.length][1]))), rise = shape === "flat" ? 0 : s.rise ?? Math.min(9, Math.max(1.4, (shape === "dome" ? 0.5 : 0.36) * (ring.length === 4 ? across : Math.sqrt(s.size))));
+    let how = "mapped", total = s.height ?? (s.floors ? s.floors * FLOOR + 1 + rise : null); if (total === null) { how = "measured"; total = seen(s); } if (total === null) { how = "guessed"; total = guess(s) + rise; }
+    total = Math.min(900, total); const here = seat(s), from = s.from > 0 ? here.at + s.from : here.lo, eaves = Math.max(from + 1, here.at + total - rise), slab = rise ? 0 : 0.35;
+    const colour = wallPaint(s), name = "walls_" + (WALLS.indexOf(colour) >= 0 ? WALLS.indexOf(colour) + 1 : colour.slice(1));
+    raise(name, s, 0, from, eaves - slab + 0.01, [colour, 0.85]);
+    const top = outdoors(s.top), tiled = !top && rise && !s.part && total < 40 && !["dome", "onion"].includes(shape), cover = top ? "roofs_" + top.slice(1) : tiled ? "tiles" : ["roofs", "roofs", "roofs_light", "roofs_warm", "roofs_dark"][Math.floor(chance((s.of || s).id + 11) * 5)], paint = top ? [top, 0.8] : undefined;
+    if (rise) put(cover, roof(shape, spread(ring, shape === "dome" ? 0 : 0.25), eaves, rise), paint);
+    else raise(cover, s, 0.12, eaves - slab, eaves, paint);
+    if (!shed && ring.length < 40) windows.push([s, here.at + Math.max(0, s.from || 0), eaves]);
+    if (!s.part) { counts.buildings++; counts[how]++; } else if (s.of && !s.of.counted) { s.of.counted = true; counts.buildings++; counts[how]++; }
   });
-  if (!counts.buildings) counts.buildings = all.length;
+  // Rows of windows, one for each floor, or one for every few floors of a tower. Nearest buildings first, while there is room.
+  for (const [s, from, eaves] of windows) {
+    if (triangles > BUDGET * 0.85) break; const high = eaves - from; if (high < 4.6) continue;
+    attempt(() => { const floors = Math.floor((high - 1) / FLOOR), step = FLOOR * Math.ceil(floors / 26); for (let z = from + 1.15; z + step - 1.6 < eaves - 0.4; z += step) raise("glass", s, 0.05, z, z + step - 1.85); });
+  }
 
   // ---------- Trees ----------
   const roofsNear = new Map(), cell = (p) => `${Math.floor(p[0] / 30)},${Math.floor(p[1] / 30)}`;
-  for (const s of whole) { const seen = new Set(); for (const p of s.outer) for (const dx of [-30, 0, 30]) for (const dy of [-30, 0, 30]) seen.add(cell([p[0] + dx, p[1] + dy])); for (const k of seen) (roofsNear.get(k) || roofsNear.set(k, []).get(k)).push(s.outer); }
-  const free = (p) => Math.hypot(...p) < radius - 2 && !(roofsNear.get(cell(p)) || []).some((r) => inside(p, r)) && !wet.some((w) => inside(p, w.outer) && !w.holes.some((h) => inside(p, h))) && !atSea(p);
-  const stands = trees.map((e) => ({ p: spots.get(e.id), id: e.id, needle: e.tags.leaf_type === "needleleaved", high: metres(e.tags.height) }));
-  for (const w of ways.values()) if (w.tags.natural === "tree_row") { const p = line(w.ids); for (let i = 0; i + 1 < p.length; i++) { const d = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); for (let s = 0; s < d; s += 8) stands.push({ p: [p[i][0] + ((p[i + 1][0] - p[i][0]) * s) / d, p[i][1] + ((p[i + 1][1] - p[i][1]) * s) / d], id: w.id + i * 97 + s }); } }
+  for (const s of there.buildings) { const seen = new Set(); for (const p of s.outer) for (const dx of [-30, 0, 30]) for (const dy of [-30, 0, 30]) seen.add(cell([p[0] + dx, p[1] + dy])); for (const k of seen) (roofsNear.get(k) || roofsNear.set(k, []).get(k)).push(s.outer); }
+  const roadsNear = new Map(); for (const l of there.lines) if (!l.bridge && l.kind !== "path") for (let i = 0; i + 1 < l.pts.length; i++) { const a = l.pts[i], b = l.pts[i + 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 15) || 1, seen = new Set(); for (let k = 0; k <= n; k++) for (const dx of [-15, 0, 15]) for (const dy of [-15, 0, 15]) seen.add(cell([a[0] + ((b[0] - a[0]) * k) / n + dx, a[1] + ((b[1] - a[1]) * k) / n + dy])); for (const k of seen) (roadsNear.get(k) || roadsNear.set(k, []).get(k)).push([a, b, l.width / 2]); }
+  const onRoad = (p) => (roadsNear.get(cell(p)) || []).some(([a, b, w]) => { const d = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1))); return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t) < w; });
+  const free = (p) => Math.hypot(...p) < radius - 2 && !(roofsNear.get(cell(p)) || []).some((r) => inside(p, r)) && !wet.some((w) => inShape(p, w)) && !onRoad(p);
+  const stands = there.trees.slice().sort((a, b) => Math.hypot(...a.p) - Math.hypot(...b.p)), planted = stands.length;
   for (const g of green) {
-    const gap = g.kind === "wood" ? 8 : 15, x = g.outer.map((p) => p[0]), y = g.outer.map((p) => p[1]), lo = [Math.max(-radius, Math.min(...x)), Math.max(-radius, Math.min(...y))], hi = [Math.min(radius, Math.max(...x)), Math.min(radius, Math.max(...y))];
-    for (let i = lo[0]; i < hi[0]; i += gap) for (let j = lo[1]; j < hi[1]; j += gap) { const id = Math.round(i * 31 + j * 1777 + g.id), p = [i + chance(id) * gap, j + chance(id + 1) * gap]; if ((g.kind === "wood" || chance(id + 2) < 0.6) && inside(p, g.outer) && !g.holes.some((h) => inside(p, h))) stands.push({ p, id, needle: g.tags.leaf_type === "needleleaved" }); }
+    const gap = g.kind === "park" ? 15 : g.kind === "wood" ? 8 : 11, x = g.outer.map((p) => p[0]), y = g.outer.map((p) => p[1]), lo = [Math.max(-radius, Math.min(...x)), Math.max(-radius, Math.min(...y))], hi = [Math.min(radius, Math.max(...x)), Math.min(radius, Math.max(...y))];
+    if (g.kind === "park" && planted > 400) continue;     // where every tree is on the map, don't add more
+    for (let i = lo[0]; i < hi[0]; i += gap) for (let j = lo[1]; j < hi[1]; j += gap) { const id = Math.round(i * 31 + j * 1777 + (g.id % 100000)), p = [i + chance(id) * gap, j + chance(id + 1) * gap]; if ((g.kind !== "park" || chance(id + 2) < 0.6) && inShape(p, g)) stands.push({ p, id, needle: g.needle }); }
   }
   for (const s of stands) {
-    if (counts.trees >= 1800 || triangles > BUDGET * 1.1) break;
-    if (!s.p || !free(s.p)) continue;
-    const high = Math.min(30, s.high || 5 + 4.5 * chance(s.id + 3)), wide = high * (0.26 + 0.08 * chance(s.id + 4)), at = (f, z) => G.transform(f, [[1, 0, 0, s.p[0]], [0, 1, 0, s.p[1]], [0, 0, 1, z]]);
-    put("trunks", at(G.cylinder(high * 0.035, high * 0.45, { sides: 5 }), 0));
+    if (counts.trees >= 2200 || triangles > BUDGET * 1.1) break;
+    if (!free(s.p)) continue;
+    const z = ground.at(s.p[0], s.p[1]), high = Math.min(30, s.high || 5 + 4.5 * chance(s.id + 3)), wide = high * (0.26 + 0.08 * chance(s.id + 4)), at = (f, up) => G.transform(f, [[1, 0, 0, s.p[0]], [0, 1, 0, s.p[1]], [0, 0, 1, z + up]]);
+    put("trunks", at(G.cylinder(high * 0.035, high * 0.45 + 0.3, { sides: 5 }), -0.3));
     if (s.needle) put("needles", at(G.cylinder(wide * 0.8, high * 0.8, { top: 0, sides: 8 }), high * 0.2));
-    else put(chance(s.id + 5) < 0.5 ? "leaves" : "leaves_light", G.transform(G.sphere(1, { sides: 8 }), [[wide, 0, 0, s.p[0]], [0, wide, 0, s.p[1]], [0, 0, high * 0.36, high * 0.64]]));
+    else put(chance(s.id + 5) < 0.5 ? "leaves" : "leaves_light", G.transform(G.sphere(1, { sides: 8 }), [[wide, 0, 0, s.p[0]], [0, wide, 0, s.p[1]], [0, 0, high * 0.36, z + high * 0.64]]));
     counts.trees++;
   }
   return { parts: [...parts.values()].map((p) => ({ name: p.name, mesh: { points: p.points, tris: p.tris }, paint: p.paint, smooth: p.smooth })), counts, triangles };

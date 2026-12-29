@@ -1,7 +1,6 @@
-// Builds a city model away from the page. Copyright © 2026 Hammad Ashraf. All rights reserved.
-import { cityParts } from "./city.js";
-import { writeGlb } from "./glb.js";
-onmessage = ({ data: { elements, place, credit } }) => {
-  try { const { parts, counts } = cityParts(elements, place), glb = writeGlb(parts, { title: "city", credit: "Map data " + credit }); postMessage({ glb, counts }, [glb.buffer]); }
-  catch (e) { postMessage({ error: "The city couldn't be built: " + e.message }); }
+// Fetches the map and builds a city away from the page. Copyright © 2026 Hammad Ashraf. All rights reserved.
+import { buildPlace } from "./place.js";
+onmessage = async ({ data: place }) => {
+  try { const made = await buildPlace(place, (text) => postMessage({ text })); postMessage(made, [made.glb.buffer]); }
+  catch (e) { postMessage({ error: e.message }); }
 };

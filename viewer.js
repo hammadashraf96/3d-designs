@@ -72,10 +72,11 @@ function display(root, attribution = "", keepView = false){
     glow.position.set(c.x, bb.max.y - r * 0.28, c.z); glow.distance = r * 4;
     if (keepView && fitR && r <= fitR * 1.5) { applyNight(); status.hidden = true; return; }
     fitR = r;
+    const wide = attribution.startsWith("Map ");   // maps are wide and low: come closer and look down more
     controls.target.set(c.x, c.y - r * 0.05, c.z);
-    camera.position.set(c.x + r * 1.9, c.y + r * 1.25, c.z + r * 1.9);
+    camera.position.set(c.x + r * (wide ? 1.35 : 1.9), c.y + r * (wide ? 1.3 : 1.25), c.z + r * (wide ? 1.35 : 1.9));
     camera.near = r / 100; camera.far = r * 50; camera.updateProjectionMatrix();
-    controls.minDistance = r * 0.6; controls.maxDistance = r * 6; controls.update();
+    controls.minDistance = r * (wide ? 0.12 : 0.6); controls.maxDistance = r * 6; controls.update();
     applyNight(); status.hidden = true;
 }
 function load(id){
@@ -100,7 +101,7 @@ window.previewModel = (buffer, name, fresh) => new Promise((resolve) => {
 });
 window.showModel = (buffer, name, attribution = "") => new Promise((resolve, reject) => {
   label.textContent = name;
-  loader.parse(buffer, '', g => { display(g.scene, attribution); stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'nearest'}); resolve(); }, reject);
+  loader.parse(buffer, '', g => { display(g.scene, attribution || (/^Map /.test(g.asset?.copyright || "") ? g.asset.copyright : "")); stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'nearest'}); resolve(); }, reject);
 });
 function applyNight(){
   hemi.intensity = night ? 0.12 : 0.45; sun.intensity = night ? 0.15 : 1.6; sun.color.set(night ? 0x8fa8ff : 0xfff3e0);

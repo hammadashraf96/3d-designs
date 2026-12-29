@@ -8,11 +8,11 @@
 - `engine/`: **Whittle**, our own modelling language and engine, in plain JavaScript.
   - `reference.md`: the language, with an example. Claude gets this text too.
   - `whittle.js` reads and works out a script. `geometry.js` makes the solids and joins and cuts them. `glb.js` writes the .glb file.
-  - `city.js` turns OpenStreetMap data into a model of a city.
+  - `place.js` turns a place on Earth into a 3D file, with these parts: `places.js` fetches what is on the map (`tiles.js` reads the map files), `ground.js` shapes the land from real heights, `heights.js` reads building heights measured from space, and `city.js` puts the city together.
   - `index.js`, `worker.js` and `city-worker.js` run all of this away from the page, so it never freezes.
 - `models/`: the gallery's scripts, 3D files and pictures. `node tools/build-gallery.mjs` builds the 3D files again.
 - `create.js`: the Create page. It asks Claude for a script and builds the answer.
-- `city.js`: finds a place, downloads its map data and shows the city.
+- `city.js`: finds a place on the world map and shows the city.
 - `video.js`, `camera.js`: photos, videos, camera shots and scans for the Create box.
 - `drawing.js`: the moving line drawing.
 
@@ -24,6 +24,8 @@ The Create page needs your own Anthropic API key. It stays in your browser and i
 
 Made by others, under their own licenses:
 
-- Map data © OpenStreetMap contributors (ODbL). Place search by Nominatim, map data from Overpass and OpenStreetMap.
+- Map data © OpenStreetMap contributors (ODbL), downloaded as Overture Maps tiles, or from Overpass if those don't answer. Overture adds building outlines from Google Open Buildings (CC BY 4.0) and Microsoft (ODbL), and land cover from ESA WorldCover (CC BY 4.0). Place search by Nominatim.
+- Building heights measured from space: Google Open Buildings 2.5D Temporal (CC BY 4.0). They cover Africa, South Asia, South-East Asia and Latin America.
+- Land heights: Terrain Tiles on AWS, by Mapzen, from [many public sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 - Libraries loaded from jsDelivr: three.js (MIT), Leaflet (BSD-2-Clause), Anthropic SDK (MIT).
 - Geologica font (SIL Open Font License).
