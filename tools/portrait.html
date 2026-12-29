@@ -1,0 +1,21 @@
+<!-- Draws one gallery model for its picture: tools/portrait.html?mug (more numbers turn the view, see below) -->
+<!DOCTYPE html><meta charset="utf-8"><title>Portrait</title><style>body{margin:0;background:#1a2229}canvas{display:block}</style><body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script>
+// ?name,turn,height,distance  e.g. ?mug,40,28,1
+const [name, turn = 40, height = 28, near = 1, up = 0] = location.search.slice(1).split(",");
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(devicePixelRatio); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement);
+r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.85; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a2229); scene.environment = new THREE.PMREMGenerator(r).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.7); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; scene.add(new THREE.HemisphereLight(0xdceeff, 0x2a3440, 0.45), sun, sun.target);
+new THREE.GLTFLoader().load(`../models/${name}.glb`, (g) => {
+  g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material.envMapIntensity = 0.5; } }); scene.add(g.scene);
+  const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3()), R = box.getSize(new THREE.Vector3()).length() / 2, s = sun.shadow.camera;
+  s.left = s.bottom = -R * 1.1; s.right = s.top = R * 1.1; s.near = 0.01; s.far = R * 8; sun.shadow.normalBias = R * 0.002; sun.position.set(c.x + R * 1.5, c.y + R * 2.4, c.z + R * 1.2); sun.target.position.copy(c);
+  c.y += R * up;
+  const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, R / 100, R * 50), a = turn * Math.PI / 180, h = height * Math.PI / 180, d = R * 3.1 * near;
+  cam.position.set(c.x + d * Math.cos(h) * Math.sin(a), c.y + d * Math.sin(h), c.z + d * Math.cos(h) * Math.cos(a)); cam.lookAt(c); r.render(scene, cam); window.done = true;
+});
+</script>

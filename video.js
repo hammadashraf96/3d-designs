@@ -1,10 +1,9 @@
 // Attachments for the Create box: photos, video, camera shots and scans.
 // - Photos are scaled down and attached as pictures.
-// - A video is cut into its sharpest frames (like city3d-skill's extract_frames.py:
-//   two candidates per slot, keep the sharper) and those frames are attached.
+// - A video is split into equal stretches, and the least blurred frame of each is attached.
 // - A .glb/.gltf/.obj scan opens in the viewer straight away.
 // Pictures go to Claude only when the message is sent (create.js reads them here).
-// For measured geometry, the panel below the box gives city3d-skill's photogrammetry commands.
+// For measured geometry, the panel below the box gives the commands for a photogrammetry scan.
 
 const $ = (id) => document.getElementById(id);
 const MAX = 8, VIDEO_FRAMES = 8, MAX_SIDE = 1024;
@@ -42,19 +41,15 @@ const seek = (v, t) => new Promise((res, rej) => {
   v.addEventListener("seeked", done); v.onerror = () => rej(new Error("This browser can't decode the video. Try an MP4 (H.264)."));
   v.currentTime = Math.min(t, Math.max(0, v.duration - 0.05));
 });
-// Variance of the Laplacian on a small grey copy: higher = sharper.
-function sharpness(v, probe) {
-  const w = probe.width = 160, h = probe.height = Math.max(1, Math.round(160 * v.videoHeight / v.videoWidth));
-  const c = probe.getContext("2d", { willReadFrequently: true });
-  c.drawImage(v, 0, 0, w, h);
-  const d = c.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-  let sum = 0, sq = 0, n = 0;
-  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-    const i = y * w + x, l = g[i - 1] + g[i + 1] + g[i - w] + g[i + w] - 4 * g[i];
-    sum += l; sq += l * l; n++;
-  }
-  return n ? sq / n - (sum / n) ** 2 : 0;
+// How much detail a frame has: the average squared brightness step between neighbouring dots of a small
+// copy. Motion blur flattens those steps, so of two frames a moment apart the higher one is clearer.
+function detail(v, small) {
+  const pen = small.getContext("2d", { willReadFrequently: true }), w = (small.width = 192), h = (small.height = Math.max(2, Math.round((192 * v.videoHeight) / v.videoWidth)));
+  pen.drawImage(v, 0, 0, w, h);
+  const dots = pen.getImageData(0, 0, w, h).data, light = (x, y) => { const i = 4 * (y * w + x); return dots[i] + 2 * dots[i + 1] + dots[i + 2]; };
+  let total = 0;
+  for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) total += (light(x + 1, y) - light(x, y)) ** 2 + (light(x, y + 1) - light(x, y)) ** 2;
+  return total / (w * h);
 }
 function toJpeg(source, w, h) {
   const k = Math.min(1, MAX_SIDE / Math.max(w, h));
@@ -78,13 +73,16 @@ async function addVideo(file) {
     if (!isFinite(v.duration)) await new Promise((res) => { const t = setTimeout(res, 4000); v.ontimeupdate = () => { if (isFinite(v.duration)) { clearTimeout(t); v.ontimeupdate = null; res(); } }; v.currentTime = 1e9; });
     const dur = v.duration;
     if (!isFinite(dur) || dur <= 0) throw new Error("Couldn't read the video's length.");
-    const n = Math.min(VIDEO_FRAMES, room), probe = document.createElement("canvas");
+    const n = Math.min(VIDEO_FRAMES, room), small = document.createElement("canvas"), stretch = dur / n;
     for (let i = 0; i < n; i++) {
-      status(`Picking the sharpest frames from the video… ${i + 1} of ${n}`);
-      const t = dur * (i + 0.5) / n, alt = Math.min(dur - 0.05, t + Math.min(0.2, dur / n / 3));
-      await seek(v, t); const s1 = sharpness(v, probe); const f1 = toJpeg(v, v.videoWidth, v.videoHeight);
-      await seek(v, alt); const s2 = sharpness(v, probe);
-      add(s2 > s1 ? toJpeg(v, v.videoWidth, v.videoHeight) : f1, "video");
+      status(`Picking the clearest frames from the video… ${i + 1} of ${n}`);
+      let best = null;
+      for (const part of [0.35, 0.5, 0.65]) {
+        await seek(v, (i + part) * stretch);
+        const score = detail(v, small);
+        if (!best || score > best.score) best = { score, pic: toJpeg(v, v.videoWidth, v.videoHeight) };
+      }
+      add(best.pic, "video");
     }
     status(`Attached ${n} frames from a ${dur.toFixed(1)} s video. Remove any that don't show the object, add a note if you like, and send.`, "ok");
   } catch (e) { status(e.message, "error"); }
@@ -211,40 +209,31 @@ $("pasteBtn").addEventListener("click", async () => {
   }
 });
 
-// ---------- photogrammetry commands (city3d-skill) ----------
+// ---------- commands for a measured scan, with ffmpeg, COLMAP and OpenMVS ----------
 function renderCommands() {
-  const stem = videoName.replace(/\.[^.]+$/, "");
-  $("vidCmds").textContent = lastKind === "photos" ?
-`# On your computer, with city3d-skill (github.com/ildargiv/city3d-skill),
-# COLMAP and OpenMVS installed. Check what's missing first:
-python3 skills/city-3d/scripts/doctor.py
+  const video = lastKind !== "photos", name = video ? videoName.replace(/\.[^.]+$/, "") : "my-object";
+  $("vidCmds").textContent = `# Needs ${video ? "ffmpeg, " : ""}COLMAP and OpenMVS on your computer.
+# Work in a new folder ${video ? `with ${videoName} in it` : "with your photos in photos/ (30 or more, overlapping, all round the object)"}.
+${video ? `
+# 1. Take 3 pictures a second from the video
+mkdir -p photos
+ffmpeg -i ${videoName} -vf fps=3 -q:v 2 photos/%04d.jpg
+` : ""}
+# ${video ? 2 : 1}. Find where each picture was taken from
+mkdir -p sparse
+colmap feature_extractor --database_path scan.db --image_path photos --ImageReader.single_camera 1
+colmap ${video ? "sequential_matcher" : "exhaustive_matcher"} --database_path scan.db
+colmap mapper --database_path scan.db --image_path photos --output_path sparse
+# This prints how many pictures were placed. If it's under half, take more.
+colmap model_analyzer --path sparse/0
 
-# 1. Put your photos (30+ overlapping shots, walking around the object)
-#    in one folder, e.g. photos/my-object/
-
-# 2. Camera poses: check how many photos registered
-python3 skills/city-3d/scripts/photogrammetry.py photos/my-object --work work/my-object --stage sparse
-
-# 3. Dense mesh with texture (slow on CPU)
-python3 skills/city-3d/scripts/photogrammetry.py photos/my-object --work work/my-object --stage mesh
-# Result: work/my-object/mvs/scene_textured.obj
-
-# Only one photo? A rough relief from a depth network (a guess, not a measurement):
-python3 skills/city-3d/scripts/depth_relief.py photo.jpg --out depth/
-# Result: depth/photo_relief.obj` :
-`# On your computer, with city3d-skill (github.com/ildargiv/city3d-skill),
-# ffmpeg, COLMAP and OpenMVS installed. Check what's missing first:
-python3 skills/city-3d/scripts/doctor.py
-
-# 1. Cut the video into sharp frames (3 per second)
-python3 skills/city-3d/scripts/extract_frames.py ${videoName} --fps 3 --out frames/
-
-# 2. Camera poses: check how many frames registered
-python3 skills/city-3d/scripts/photogrammetry.py frames/${stem} --work work/${stem} --stage sparse
-
-# 3. Dense mesh with texture (slow on CPU)
-python3 skills/city-3d/scripts/photogrammetry.py frames/${stem} --work work/${stem} --stage mesh
-# Result: work/${stem}/mvs/scene_textured.obj  (for colours, convert it to .glb in Blender)`;
+# ${video ? 3 : 2}. Build the surface and its texture (this can take hours)
+colmap image_undistorter --image_path photos --input_path sparse/0 --output_path dense
+InterfaceCOLMAP -i dense -o scan.mvs --image-folder dense/images
+DensifyPointCloud scan.mvs -o points.mvs
+ReconstructMesh points.mvs -o surface.ply
+TextureMesh points.mvs -m surface.ply -o ${name}.obj --export-type obj
+# Open ${name}.obj with the button below`;
 }
 $("vidCopy").addEventListener("click", async (e) => {
   try { await navigator.clipboard.writeText($("vidCmds").textContent); e.target.textContent = "Copied"; } catch { e.target.textContent = "Copy failed"; }

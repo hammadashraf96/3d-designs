@@ -1,0 +1,24 @@
+# A 12-tooth pinion turning a 30-tooth wheel, on a base plate
+units mm
+let m = 2
+let small = 12
+let large = 30
+let gap = m * (small + large) / 2          # distance between the two shafts
+let thick = 8
+fn at(a, r) = [r * cos(a), r * sin(a)]
+# The window between two spokes of the large wheel
+let window = extrude(arc(23, 9, 51) + [for i in 0..13: at(47 - i * 34 / 12, 12)], thick * 3).move(z: -thick)
+let screw_at = [[-18, -30], [-18, 30], [gap + 34, -30], [gap + 34, 30]]
+
+part plate = box(gap + 64, 74, 5, corners: 7).move(gap / 2 + 8, 0, 0)
+  .cut(for p in screw_at: cylinder(2.6, 20).move(p[0], p[1], -5))
+  .paint("#2f3439", metal: 0.4, rough: 0.55)
+part screws = group(for p in screw_at: cylinder(4.4, 2.6, bevel: 0.5).cut(cylinder(2.2, 6, sides: 6).move(z: 1)).move(p[0], p[1], 5)).paint("#1d1f22", metal: 0.8, rough: 0.35)
+part shafts = group(cylinder(3, 22, bevel: 0.5), cylinder(4, 20, bevel: 0.6).move(x: gap)).paint("silver", metal: 1, rough: 0.15)
+part spacers = group(cylinder(6, 2.5), cylinder(8, 2.5).move(x: gap)).move(z: 5).paint("copper", metal: 0.9, rough: 0.35)
+part pinion = gear(small, m, thick, bore: 3).join(cylinder(7, 5, bevel: 0.6).cut(cylinder(3, 20).move(z: -5)).move(z: thick - 0.02))
+  .move(z: 7.6).paint("steel", metal: 0.95, rough: 0.28)
+part wheel = gear(large, m, thick, bore: 4).cut(window, window.turn(z: 60), window.turn(z: 120), window.turn(z: 180), window.turn(z: 240), window.turn(z: 300))
+  .join(cylinder(9, thick + 3, bevel: 0.6).cut(cylinder(4, 30).move(z: -8)).move(z: -0.02))
+  .turn(z: 180 / large).move(gap, 0, 7.6).paint("brass", metal: 0.95, rough: 0.27)
+part mark = cylinder(1.1, 0.5).move(small * m / 2 - 3.5, 0, 7.6 + thick - 0.1).paint("red", rough: 0.5)

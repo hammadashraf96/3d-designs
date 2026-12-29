@@ -1,0 +1,16 @@
+# A mug of coffee on a saucer
+units dm
+let wall = 0.05
+let height = 0.95
+# Side view of the cup: up the outside, over a rounded lip, down the inside
+let side = [[0, 0], [0.3, 0], [0.33, 0.02], [0.34, 0.05]] + curve([[0.4, 0.1], [0.45, 0.3], [0.47, 0.6], [0.48, height]], steps: 6)
+let inner = [[0.465, height + 0.018], [0.445, height + 0.018], [0.43, height]] + curve([[0.42, 0.6], [0.4, 0.3], [0.33, 0.13], [0, 0.1]], steps: 6)
+let hollow = lathe([[0, 0.1], [0.33, 0.13], [0.4, 0.3], [0.42, 0.6], [0.43, height], [0.43, 1.2], [0, 1.2]])
+let ear = tube(curve([[0.4, 0, 0.78], [0.62, 0, 0.83], [0.78, 0, 0.7], [0.77, 0, 0.45], [0.62, 0, 0.27], [0.38, 0, 0.24]], steps: 8), 0.052, sides: 20)
+part mug = lathe(side + inner).join(ear.cut(hollow)).move(z: 0.07).paint("#2a8088", rough: 0.28)
+part band = lathe([[0.455, 0.42], [0.478, 0.42], [0.482, 0.52], [0.459, 0.52]]).move(z: 0.07).paint("cream", rough: 0.35)
+part coffee = cylinder(0.422, 0.04).move(z: 0.84).paint("#4a2a17", rough: 0.12)
+part foam = torus(0.408, 0.013, sides: 64).scale(1, 1, 0.5).move(z: 0.88).paint("#a87850", rough: 0.5)
+part saucer = lathe([[0, 0], [0.42, 0], [0.46, 0.02], [0.8, 0.08], [0.93, 0.14], [0.945, 0.155], [0.93, 0.165], [0.78, 0.11], [0.45, 0.06], [0.36, 0.07], [0, 0.07]], sides: 96).paint("cream", rough: 0.32)
+part spoon_bowl = sphere(0.13).scale(1.45, 1, 0.42).cut(sphere(0.125).scale(1.42, 0.96, 0.42).move(z: 0.03)).turn(y: 6).move(-0.12, -0.72, 0.15).paint("steel", metal: 1, rough: 0.2)
+part spoon_handle = tube(curve([[0.04, -0.72, 0.155], [0.25, -0.71, 0.2], [0.55, -0.68, 0.2], [0.85, -0.64, 0.23]], steps: 6), [for i in 0..19: 0.017 + 0.012 * (i / 18) ^ 2], sides: 14).paint("steel", metal: 1, rough: 0.2)

@@ -6,7 +6,7 @@
   const mode = cv.dataset.mode, still = matchMedia("(prefers-reduced-motion: reduce)").matches, cx = cv.getContext("2d");
   const css = getComputedStyle(document.documentElement);
   const col = (n, f) => css.getPropertyValue(n).trim() || f;
-  const ink = col("--color-accent", "#e8a33a"), rule = col("--color-rule", "#444"), muted = col("--color-muted", "#888");
+  const ink = col("--heat", "#e8a33a"), rule = col("--seam", "#444"), muted = col("--dust", "#888");
   let W = 0, H = 0, px = -1, py = -1, speed = 0, lx = 0, ly = 0, t = 0;
   const size = () => { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0); };
   const move = (e) => { const r = cv.getBoundingClientRect(); px = e.clientX - r.left; py = e.clientY - r.top; speed = Math.min(1, speed + Math.hypot(px - lx, py - ly) / 60); lx = px; ly = py; };

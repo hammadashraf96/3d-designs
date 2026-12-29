@@ -1,0 +1,69 @@
+# The Golden Gate Bridge. 1 unit = 10 metres; x runs along the bridge.
+# Real sizes: 1,280 m between towers, 343 m side spans, towers 227 m above the water,
+# road 67 m up and 27 m wide, a 7.6 m deep truss, hanger ropes every 15.2 m.
+units dam
+let half = 64
+let side = 34.3
+let top = 22.7
+let road = 6.7
+let wide = 1.37                              # from the middle to each cable
+let step = 1.524
+let orange = "#c0462b"
+fn main_z(x) = 7.7 + (top - 7.7) * (x / half) ^ 2
+fn side_z(t) = top + (road + 0.1 - top) * t - 7.4 * t * (1 - t)
+fn both(a) = group(a, a.mirror("x"))         # the same at the other tower
+fn pair(a) = group(a, a.mirror("y"))         # the same on the other side of the road
+
+# Water and land
+part bay = box(270, 60, 0.3).move(z: -0.3).paint("#2c607c", metal: 0.1, rough: 0.14)
+part north_shore = loft([[-0.2, [[96, -30], [135, -30], [135, 30], [99, 30], [94, 12], [97, -4]]], [2.6, [[100, -30], [135, -30], [135, 30], [103, 30], [98, 11], [101, -4]]], [5.2, [[109, -30], [135, -30], [135, 30], [112, 30], [106, 12], [108, -6]]]]).smooth(8).paint("#8a7d68", rough: 0.95)
+part north_hills = group(sphere(13, sides: 28).scale(1, 1.2, 0.72).move(125, 15, 2), sphere(10, sides: 24).scale(1.1, 1.3, 0.7).move(122, -18, 2)).keep(box(29, 60, 30).move(120.5, 0, 1)).smooth(12).paint("#76824f", rough: 0.95)
+part south_shore = loft([[-0.2, [[-96, -30], [-135, -30], [-135, 30], [-99, 30], [-95, 6]]], [2.2, [[-100, -30], [-135, -30], [-135, 30], [-103, 30], [-99, 6]]]]).smooth(8).paint("#8a7d68", rough: 0.95)
+part south_park = group(for i in 0..26: sphere(1.1 + random(i), sides: 10).scale(1, 1, 0.8).move(-106 - 26 * random(i + 40), (i % 2 == 0 ? 1 : -1) * (7 + 20 * random(i + 90)), 2.6)).smooth(14).paint("#50683f", rough: 0.95)
+
+# Towers: legs that get thinner in four steps, with upright grooves and four cross-beams
+fn leg_part(w, d, z, h) = box(w, d, h).cut(pair(box(w * 0.22, 0.16, h - 0.5).move(0, d / 2, 0.25)), box(0.16, d * 0.3, h - 0.5).move(w / 2, 0, 0.25), box(0.16, d * 0.3, h - 0.5).move(-w / 2, 0, 0.25)).move(z: z)
+let leg = group(leg_part(1.05, 1.0, 1.3, 9.2), leg_part(0.95, 0.88, 10.5, 4.8), leg_part(0.85, 0.77, 15.3, 4), leg_part(0.75, 0.66, 19.3, 3.1), box(0.85, 0.76, 0.24, round: 0.04).move(z: 22.38), box(0.5, 0.46, 0.18, round: 0.05).move(z: 22.6))
+fn beam(z, h) = box(0.62, 2.5, h).cut(group(for i in 0..7: box(1, 0.16, h * 0.66).move(0, -0.84 + i * 0.28, h * 0.17))).move(z: z)
+fn brace(z, h) = pair(tube([[0, -1.3, z], [0, 1.3, z + h]], 0.13, sides: 8))
+part towers = both(group(pair(leg.move(y: wide + 0.12)), beam(9.6, 1.25), beam(13.8, 1.1), beam(17.7, 1), beam(21, 1.3), brace(1.7, 2.1), brace(3.9, 2.1)).move(x: half)).paint(orange, metal: 0.25, rough: 0.5)
+part beacons = both(pair(sphere(0.12, sides: 12).move(half, wide + 0.12, 22.95))).paint("#ff4030", glow: 3)
+part piers = both(group(box(3.4, 6.2, 1.4, corners: 0.8), box(2.6, 5.2, 0.4, corners: 0.5).move(z: 1.2)).move(half, 0, -0.1)).paint("concrete", rough: 0.85)
+part fender = cylinder(5, 0.75, sides: 64).cut(cylinder(4.6, 3, sides: 64).move(z: -1)).scale(1, 1.35, 1).move(-half, 0, -0.1).paint("concrete", rough: 0.9)
+
+# Cables and hanger ropes
+part cables = pair(group(
+    tube([for i in 0..85: [-half + i * step, wide, main_z(-half + i * step)]], 0.092),
+    both(tube([for i in 0..25: [half + side * i / 24, wide, side_z(i / 24)]], 0.092))
+  )).paint(orange, metal: 0.3, rough: 0.45)
+part cable_bands = pair(group(for i in 1..84: cylinder(0.125, 0.14, sides: 10).turn(y: 90).move(-half + i * step - 0.07, wide, main_z(-half + i * step)))).paint(orange, metal: 0.3, rough: 0.45)
+let hangers = group(for i in 1..84: cylinder(0.02, main_z(-half + i * step) - road, sides: 5).move(-half + i * step, 0, road))
+let side_hangers = group(for i in 1..21: cylinder(0.02, max(side_z(i * step / side) - road, 0.05), sides: 5).move(half + i * step, 0, road))
+part ropes = pair(group(for d in [-0.05, 0.05]: group(hangers, both(side_hangers)).move(y: wide + d))).paint(orange, metal: 0.3, rough: 0.5)
+
+# The stiffening truss under the road
+let long = 2 * (half + side)
+let bays = 129
+part truss_rails = pair(group(box(long, 0.13, 0.13).move(z: road - 0.88), box(long, 0.13, 0.13).move(z: road - 0.2)).move(y: wide)).paint(orange, metal: 0.25, rough: 0.55)
+part truss_zigzag = pair(tube([for i in 0..(bays + 1): [-long / 2 + i * step, wide, road - (i % 2 == 0 ? 0.82 : 0.14)]], 0.042, sides: 6)).paint(orange, metal: 0.25, rough: 0.55)
+part truss_posts = pair(box(0.07, 0.07, 0.72).move(-long / 2 + 0.05, wide, road - 0.88).row(bays, step)).paint(orange, metal: 0.25, rough: 0.55)
+part floor_beams = box(0.11, 2.74, 0.11).move(-long / 2 + 0.05, 0, road - 0.88).row(bays, step).paint(orange, metal: 0.25, rough: 0.55)
+part wind_bracing = tube([for i in 0..(bays + 1): [-long / 2 + i * step, i % 2 == 0 ? -1.3 : 1.3, road - 0.86]], 0.035, sides: 6).paint(orange, metal: 0.25, rough: 0.55)
+
+# The road
+let deck = 2 * (half + side) + 36
+part roadway = box(deck, 1.9, 0.16).move(z: road - 0.12).paint("#3a3b3f", rough: 0.9)
+part footpaths = pair(box(deck, 0.32, 0.22).move(0, 1.13, road - 0.12)).paint("#a8a399", rough: 0.85)
+part lane_lines = group(for y in [-0.62, -0.31, 0.31, 0.62]: box(0.3, 0.022, 0.012).move(-deck / 2 + 0.6, y, road + 0.034).row(190, 1.22)).paint("white", rough: 0.6)
+part centre_line = box(deck, 0.045, 0.05).move(z: road + 0.03).paint("#e3b53a", rough: 0.5)
+part railings = pair(group(box(deck, 0.03, 0.035).move(z: road + 0.21), box(deck, 0.02, 0.02).move(z: road + 0.12), box(0.022, 0.022, 0.14).move(-deck / 2 + 0.1, 0, road + 0.08).row(462, 0.5)).move(y: 1.27)).paint(orange, metal: 0.25, rough: 0.5)
+let lamp_post = group(cylinder(0.022, 0.86, sides: 8), box(0.03, 0.3, 0.03).move(0, -0.14, 0.84))
+part lamp_posts = pair(lamp_post.move(-95, 1.24, road + 0.08).row(39, 5)).paint(orange, metal: 0.3, rough: 0.5)
+part lamps = pair(box(0.11, 0.09, 0.05).move(-95, 0.97, road + 0.88).row(39, 5)).paint("#ffd48a", glow: 2.5)
+fn car(i, lane) = group(box(0.44, 0.18, 0.08, round: 0.025), box(0.25, 0.16, 0.08, round: 0.03).move(-0.02, 0, 0.065)).move(-105 + i * 13.4 + 9 * random(i + lane * 31), lane, road + 0.05)
+part cars = group(for i in 0..16, lane in [-0.47, 0.16]: car(i, lane)).paint("#dfe3e6", metal: 0.5, rough: 0.3)
+part more_cars = group(for i in 0..16, lane in [-0.16, 0.47]: car(i + 40, lane).move(x: -536)).paint("#31475f", metal: 0.5, rough: 0.3)
+
+# Anchorages, their pylons and the approach on land
+part anchorages = both(group(box(6.4, 5.4, 5.6, corners: 0.2).cut(group(for i in 0..5: box(1, 0.4, 4).move(-3.2, -1.9 + i * 0.95, 0.8))), pair(box(1.25, 1, 4.1, round: 0.08).move(0, 2.1, 5.5)), pair(box(0.85, 0.7, 0.9, round: 0.08).move(0, 2.1, 9.5))).move(half + side + 2.6, 0, 0.4)).paint("concrete", rough: 0.85)
+part approach = both(group(for i in 0..4: group(pair(box(0.35, 0.35, 5.6).move(y: 0.95)), box(0.5, 2.5, 0.35).move(z: 5.6)).move(half + side + 7.6 + i * 2.8, 0, 0.5))).paint(orange, metal: 0.25, rough: 0.55)

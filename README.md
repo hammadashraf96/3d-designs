@@ -1,21 +1,29 @@
 # 3D Designs
 
-A small gallery of 3D models built with [Sculta](https://github.com/wrong-nebula/sculta), plus a "Create with Claude" panel: describe an object, Claude writes a Sculta-Pipe script, and the Sculta WebAssembly engine builds it in your browser.
+3D models made from short scripts, a page where you describe something and Claude models it, and 3D maps of real places. Live site: https://hammadashraf96.github.io/3d-designs/
 
-- Live site: https://hammadashraf96.github.io/3d-designs/
-- `index.html`, `create.html`, `gallery.html`, `how.html`: one page per tab. `viewer.js` is the 3D viewer they share
-- `models/`: gallery scripts (`.sculta`), renders, and glTF exports
-- `create.js`: the generator (Anthropic SDK in the browser + Sculta WASM)
-- `city.js`: city maps. Ask for a map of a place, pick an area on a world map, and it is built in 3D from OpenStreetMap. Ported from [city3d-skill](https://github.com/ildargiv/city3d-skill) (MIT, `vendor/city3d/LICENSE.txt`). Map data © OpenStreetMap contributors (ODbL).
-- `video.js`, `camera.js`: attachments for the Create box: photos, video (sharpest frames), camera, paste and drop, plus city3d-skill photogrammetry commands for measured scans. Either Claude models the object from your photos or from sharp video frames picked in the browser, or you run city3d-skill's photogrammetry commands locally and open the scan here.
-- `vendor/sculta/`: Sculta's browser build, GPL-3.0 (see `vendor/sculta/LICENSE.txt`)
+## What is in here
 
-The generator needs your own Anthropic API key. It is kept in your browser and sent only to api.anthropic.com; this repo and site hold no key.
+- `index.html`, `create.html`, `gallery.html`, `how.html`: one page per tab. `viewer.js` is the 3D viewer they share, and `pick.js` makes the buttons that show one item at a time.
+- `engine/`: **Whittle**, our own modelling language and engine, in plain JavaScript.
+  - `reference.md`: the language, with an example. Claude gets this text too.
+  - `whittle.js` reads and works out a script. `geometry.js` makes the solids and joins and cuts them. `glb.js` writes the .glb file.
+  - `city.js` turns OpenStreetMap data into a model of a city.
+  - `index.js`, `worker.js` and `city-worker.js` run all of this away from the page, so it never freezes.
+- `models/`: the gallery's scripts, 3D files and pictures. `node tools/build-gallery.mjs` builds the 3D files again.
+- `create.js`: the Create page. It asks Claude for a script and builds the answer.
+- `city.js`: finds a place, downloads its map data and shows the city.
+- `video.js`, `camera.js`: photos, videos, camera shots and scans for the Create box.
+- `drawing.js`: the moving line drawing.
 
-## Site design
+The Create page needs your own Anthropic API key. It stays in your browser and is sent only to api.anthropic.com. This repo and site hold no key.
 
-The pages use a theme adapted from Vantage in [Hallmark](https://github.com/Nutlope/hallmark) (MIT) and a token scale after [Astryx](https://github.com/meta/astryx) (MIT). The line drawing is this site's own, drawn on the engine of [Hairline](https://github.com/lucasmarkes/hairline) (MIT, license in `vendor/`); see Drawings below. `pick.js` turns a `data-pick` block into buttons that open one item at a time. Fonts are self-hosted (SIL Open Font License).
+## License
 
-## Drawings
+© 2026 Hammad Ashraf. All rights reserved. Use by permission only: see `LICENSE`.
 
-The line drawings in `vendor/drawings-how.js` were made for this site. They are not covered by this repository's license: (c) 2026 Hammad Ashraf, all rights reserved. They are drawn on the core of [Hairline](https://github.com/lucasmarkes/hairline) by Lucas Marques, which is MIT licensed (see `vendor/hairline.LICENSE`).
+Made by others, under their own licenses:
+
+- Map data © OpenStreetMap contributors (ODbL). Place search by Nominatim, map data from Overpass and OpenStreetMap.
+- Libraries loaded from jsDelivr: three.js (MIT), Leaflet (BSD-2-Clause), Anthropic SDK (MIT).
+- Geologica font (SIL Open Font License).

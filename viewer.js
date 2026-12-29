@@ -1,10 +1,10 @@
 // The 3D viewer (three.js) behind the home, create and gallery pages
 {
 const MODELS = [
-  {id:'golden-gate', name:'Golden Gate Bridge', desc:'Built section by section at real proportions: ribbed art-deco towers, banded main cables, paired suspenders, a Warren-truss deck with lanes, lamps and rails, and the anchorage pylons.', parts:27, unit:'10 m'},
-  {id:'lighthouse', name:'Lighthouse', desc:'A striped lighthouse on a granite islet, with a railed gallery and a glowing lantern.', parts:11, unit:'m'},
-  {id:'gears', name:'Gear train', desc:'A 12-tooth steel pinion meshing with a 24-tooth brass wheel on a mounting plate.', parts:4, unit:'mm'},
-  {id:'mug', name:'Coffee mug', desc:'A glazed ceramic mug filled with coffee, resting on a porcelain saucer.', parts:3, unit:'m'}
+  {id:'golden-gate', name:'Golden Gate Bridge', desc:'Built at its real proportions: grooved towers, hanging cables with a rope every 15 metres, a truss under the road, traffic, lamps, and the shore at both ends.', parts:28, unit:'10 m'},
+  {id:'lighthouse', name:'Lighthouse', desc:'A striped lighthouse on a rocky island, with a railed gallery and a lamp that glows at night.', parts:20, unit:'m'},
+  {id:'gears', name:'Gear train', desc:'A 12-tooth steel pinion turning a 30-tooth brass wheel on a base plate with four screws.', parts:7, unit:'mm'},
+  {id:'mug', name:'Coffee mug', desc:'A glazed mug of coffee on a saucer, with a teaspoon.', parts:7, unit:'10 cm'}
 ];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const grid = document.getElementById('grid');
@@ -14,16 +14,9 @@ if (grid) {
     <article class="panel model" id="${m.id}" data-name="${esc(m.name)}">
       <h2>${esc(m.name)}</h2>
       <p>${esc(m.desc)}</p>
-      <dl><div><dt>Parts</dt><dd>${m.parts}</dd></div><div><dt>Units</dt><dd>${m.unit}</dd></div><div><dt>Mesh</dt><dd>Watertight</dd></div></dl>
+      <dl><div><dt>Parts</dt><dd>${m.parts}</dd></div><div><dt>Units</dt><dd>${m.unit}</dd></div><div><dt>Mesh</dt><dd>Closed solids</dd></div></dl>
       <a class="btn primary" href="models/${m.id}.glb" download>Download .glb</a>
-      <details data-src="models/${m.id}.sculta"><summary>Show source</summary><pre>Loading</pre></details>
     </article>`).join('');
-  grid.addEventListener('toggle', async e => {
-    const d = e.target; if (!d.open || d.dataset.loaded) return;
-    d.dataset.loaded = 1;
-    try { d.querySelector('pre').textContent = await (await fetch(d.dataset.src)).text(); }
-    catch { d.querySelector('pre').textContent = 'Could not load source.'; }
-  }, true);
   pick(grid);
   MODELS.forEach(m => {
     const tab = document.getElementById(`${m.id}-tab`), img = new Image(800, 800);
@@ -105,9 +98,9 @@ window.previewModel = (buffer, name, fresh) => new Promise((resolve) => {
     resolve();
   }, () => resolve());
 });
-window.showModel = (buffer, name) => new Promise((resolve, reject) => {
+window.showModel = (buffer, name, attribution = "") => new Promise((resolve, reject) => {
   label.textContent = name;
-  loader.parse(buffer, '', g => { display(g.scene); stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'nearest'}); resolve(); }, reject);
+  loader.parse(buffer, '', g => { display(g.scene, attribution); stage.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'nearest'}); resolve(); }, reject);
 });
 function applyNight(){
   hemi.intensity = night ? 0.12 : 0.45; sun.intensity = night ? 0.15 : 1.6; sun.color.set(night ? 0x8fa8ff : 0xfff3e0);

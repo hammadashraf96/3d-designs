@@ -1,0 +1,31 @@
+# A striped lighthouse on a small rocky island
+units m
+let foot = 3.2                              # radius of the tower at the ground
+let neck = 2.1                              # and under the gallery
+let tall = 17
+let ground = 2.2
+fn wall(z) = foot + (neck - foot) * z / tall
+fn stripe(z, h) = cylinder(wall(z) + 0.03, h, top: wall(z + h) + 0.03, sides: 72).move(z: ground + z)
+fn rock(i) = sphere(1.4 + 1.5 * random(i), sides: 9).scale(1.3, 1, 0.75).turn(20 * random(i + 50), 15 * random(i + 60), 360 * random(i + 70)).move((7.2 + 2 * random(i + 20)) * cos(i * 40), (7.2 + 2 * random(i + 30)) * sin(i * 40), 0.5)
+
+part sea = cylinder(17, 0.5, sides: 96).move(z: -0.5).paint("#2f7196", metal: 0.1, rough: 0.16)
+part surf = torus(10.6, 0.32, sides: 72).scale(1, 0.95, 0.25).paint("white", rough: 0.7)
+part island = lathe([[0, -0.2], [10.4, -0.2], [9.6, 0.6], [8, 1.1], [7.2, 1.9], [5.4, ground], [0, ground]], sides: 13).smooth(12).paint("#77706a", rough: 0.95)
+part rocks = group(for i in 0..9: rock(i)).smooth(10).paint("#655f5a", rough: 0.95)
+part grass = lathe([[0, ground - 0.1], [5.6, ground - 0.1], [5, ground + 0.14], [0, ground + 0.2]], sides: 26).paint("grass", rough: 0.95)
+part tower = cylinder(foot, tall, top: neck, sides: 72).move(z: ground).paint("#f3f0e8", rough: 0.6)
+part stripes = group(stripe(3.2, 2.9), stripe(9, 2.9), stripe(14.4, 1.6)).paint("#c23a2b", rough: 0.55)
+part plinth = cylinder(foot + 0.45, 0.8, bevel: 0.12, sides: 72).move(z: ground).paint("stone", rough: 0.85)
+part door = extrude(rect(1.3, 0.1) + [], 2.1).join(cylinder(0.65, 0.1).turn(x: 90).move(0, 0.05, 2.1)).turn(z: 90).move(foot + 0.08, 0, ground + 0.75).paint("#274b6b", rough: 0.5)
+part steps = group(for i in 0..4: box(0.55, 2.1, 0.75 - i * 0.18).move(foot + 0.5 + i * 0.5, 0, ground + 0.02)).paint("stone", rough: 0.9)
+part windows = group(for i in 0..4: box(0.3, 0.62, 1, corners: 0.02).move(wall(4 + i * 3.4) - 0.02, 0, ground + 4 + i * 3.4).turn(z: i * 75 - 40)).paint("#22303b", rough: 0.15)
+part gallery = lathe([[0, 0], [neck, 0], [3.1, 0.65], [3.1, 0.95], [0, 0.95]], sides: 72).move(z: ground + tall - 0.1).paint("#2b2f34", metal: 0.5, rough: 0.45)
+let floor_z = ground + tall + 0.85
+part posts = cylinder(0.045, 1.05, sides: 10).move(2.95, 0, floor_z).ring(24).paint("#2b2f34", metal: 0.6, rough: 0.4)
+part rails = group(for z in [0.4, 0.72, 1.05]: torus(2.95, 0.045, sides: 72).move(z: floor_z + z)).paint("#2b2f34", metal: 0.6, rough: 0.4)
+part lamp_base = cylinder(1.75, 0.6, sides: 12).move(z: floor_z).paint("#f3f0e8", rough: 0.6)
+part lens = lathe([[0, 0], [0.55, 0], [0.8, 0.45], [0.85, 0.85], [0.8, 1.25], [0.55, 1.7], [0, 1.7]]).move(z: floor_z + 0.65).paint("#ffd68a", rough: 0.15, glow: 3)
+part panes = cylinder(1.6, 2.1, sides: 12).cut(cylinder(1.54, 4, sides: 12).move(z: -1)).move(z: floor_z + 0.58).paint("glass", rough: 0.05, alpha: 0.28)
+part bars = group(cylinder(0.05, 2.1, sides: 8).move(1.6, 0, floor_z + 0.58).ring(12), torus(1.6, 0.05, sides: 12).move(z: floor_z + 1.65)).paint("#2b2f34", metal: 0.6, rough: 0.4)
+part roof = lathe([[0, 0], [1.95, 0], [1.95, 0.14], [1.2, 0.95], [0.45, 1.45], [0.22, 1.65], [0, 1.65]], sides: 12).move(z: floor_z + 2.65).paint("#c23a2b", metal: 0.2, rough: 0.45)
+part finial = group(sphere(0.26, sides: 20).move(z: floor_z + 4.45), cylinder(0.04, 1.3, sides: 8).move(z: floor_z + 4.5)).paint("gold", metal: 1, rough: 0.3)

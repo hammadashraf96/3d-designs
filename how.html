@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How it’s made | 3D Designs</title>
-<meta name="description" content="How a short Sculta script becomes a watertight 3D model.">
-<meta name="theme-color" content="#070b0d">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23070b0d'/%3E%3Cpath d='M16 4l11 6v12l-11 6-11-6V10zM5 10l11 6 11-6M16 16v12' fill='none' stroke='%23bff25a' stroke-width='2'/%3E%3C/svg%3E">
+<meta name="description" content="How a short script becomes a solid 3D model.">
+<meta name="theme-color" content="#13191f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2313191f'/%3E%3Cpath d='M16 4l11 6v12l-11 6-11-6V10zM5 10l11 6 11-6M16 16v12' fill='none' stroke='%23ff9f5a' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/geologica.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=1">
-  <link rel="stylesheet" href="motion.css?v=1" />
+<link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="motion.css?v=2" />
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -20,24 +20,24 @@
 </div></header>
 <main id="main" class="page container">
   <h1 class="title">How it’s made</h1>
-  <p class="lead">No GPU or desktop modelling app needed. Sculta is a pure-Rust engine that also runs as WebAssembly under Node.</p>
+  <p class="lead">Everything here runs on Whittle, a small modelling language and engine written for this site. It works in your browser, with nothing to install.</p>
   <div class="how">
     <div data-pick="Steps">
-      <div class="panel step" data-name="1. Write a script"><h2>Write a script</h2><p>Chain primitives and operations: <code>box(4, 2, 0.4) | bevel(vertical, 0.2) | cut(cyl(0.5, 1))</code>.</p></div>
-      <div class="panel step" data-name="2. Evaluate strictly"><h2>Evaluate strictly</h2><p><code>sculta eval --strict --scene</code> rejects any part that isn't a closed, manifold solid.</p></div>
-      <div class="panel step" data-name="3. Render and export"><h2>Render and export</h2><p>The same command writes a studio PNG and a glTF file. This site displays the glTF with three.js.</p></div>
+      <div class="panel step" data-name="1. Write a script"><h2>Write a script</h2><p>Start with a shape and say what happens to it: <code>box(4, 2, 0.4, corners: 0.2).cut(cylinder(0.5, 1))</code>.</p></div>
+      <div class="panel step" data-name="2. Build and check"><h2>Build and check</h2><p>The engine works out every surface, then checks each part. A part with a gap in it is refused, so what you download is always a closed solid.</p></div>
+      <div class="panel step" data-name="3. Paint and save"><h2>Paint and save</h2><p>Each part gets its colour and material and goes into one .glb file. The viewer shows that same file, and other 3D programs can open it.</p></div>
     </div>
     <div class="figure-line" id="turntable"></div>
   </div>
-  <p class="next"><a class="btn primary" href="create.html">Make your own with Claude</a> <a class="btn" href="https://github.com/wrong-nebula/sculta">Sculta on GitHub</a></p>
+  <p class="next"><a class="btn primary" href="create.html">Make your own with Claude</a> <a class="btn" href="gallery.html">See the gallery</a></p>
 </main>
-<footer><div class="container"><p>City maps use OpenStreetMap data, © OpenStreetMap contributors (ODbL), and code ported from <a href="https://github.com/ildargiv/city3d-skill">city3d-skill</a> (MIT, see vendor/city3d/LICENSE.txt). The Sculta engine in vendor/sculta is GPL-3.0 (see vendor/sculta/LICENSE.txt). Models built with <a href="https://github.com/wrong-nebula/sculta">Sculta</a>. Viewer by <a href="https://threejs.org">three.js</a>. Line drawings: our own, drawn on the <a href="https://github.com/lucasmarkes/hairline">Hairline</a> engine.</p><p><a href="https://hammadashraf96.github.io/">Hammad Ashraf</a></p></div></footer>
-<script src="pick.js?v=1"></script>
+<footer><div class="container"><p>© 2026 Hammad Ashraf. All rights reserved: use by permission only. City maps are made from OpenStreetMap data, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). The 3D viewer uses <a href="https://threejs.org">three.js</a>.</p><p><a href="https://hammadashraf96.github.io/">Hammad Ashraf</a></p></div></footer>
+<script src="pick.js?v=2"></script>
 <script type="module">
   const el = document.getElementById("turntable");
-  try { (await import("./vendor/drawings-how.js?v=2")).sculpt(el, { theme: "dark", label: "A block under a milling cutter beside a camera: the cutter shapes it, then the camera renders it." }); }
+  try { (await import("./drawing.js?v=1")).drill(el, { label: "A drill makes a hole in a block, then the next block slides in." }); }
   catch { el.remove(); }
 </script>
-  <script src="motion.js?v=1" defer></script>
+  <script src="motion.js?v=2" defer></script>
 </body>
 </html>
